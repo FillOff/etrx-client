@@ -72,4 +72,5 @@ export interface TaskDetail {
   index: string;
   contestId: number;
   problemRating: number | null;
+  problemName?: string | null;
 }
