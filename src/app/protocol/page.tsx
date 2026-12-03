@@ -24,18 +24,30 @@ import { useQueryState } from '@/hooks/useQueryState';
 import { useDebounce } from '@/hooks/useDebounce';
 import { unixToFormattedDateTime } from '@/libs/date';
 
+function dateForPicker(year: number, month: number, day: number): Date {
+  // JavaScript treats constructor years 0..99 as 1900..1999; setFullYear preserves year 0.
+  const date = new Date(year >= 0 && year <= 99 ? 2000 + year : year, month - 1, day);
+  if (year >= 0 && year <= 99) date.setFullYear(year);
+  return date;
+}
+
+function dateParts(date: Date) {
+  return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
+}
+
 function ProtocolClientPage() {
   const { t } = useTranslation('protocol');
 
   const defaultFilters = useMemo(() => {
-    const now = new Date();
+    // Use the protocol's UTC+3 calendar date, independent of the browser timezone.
+    const now = new Date(Date.now() + 3 * 60 * 60 * 1000);
     return {
-      fyear: now.getFullYear(),
-      fmonth: now.getMonth() + 1,
-      fday: now.getDate(),
-      tyear: now.getFullYear(),
-      tmonth: now.getMonth() + 1,
-      tday: now.getDate(),
+      fyear: now.getUTCFullYear(),
+      fmonth: now.getUTCMonth() + 1,
+      fday: now.getUTCDate(),
+      tyear: now.getUTCFullYear(),
+      tmonth: now.getUTCMonth() + 1,
+      tday: now.getUTCDate(),
       contestid: null,
     };
   }, []);
@@ -53,7 +65,7 @@ function ProtocolClientPage() {
     const day = searchParams.get('fday');
 
     if (year && month && day) {
-      return new Date(Number(year), Number(month) - 1, Number(day));
+      return dateForPicker(Number(year), Number(month), Number(day));
     }
 
     return new Date();
@@ -65,7 +77,7 @@ function ProtocolClientPage() {
     const day = searchParams.get('tday');
 
     if (year && month && day) {
-      return new Date(Number(year), Number(month) - 1, Number(day));
+      return dateForPicker(Number(year), Number(month), Number(day));
     }
 
     return new Date();
@@ -149,6 +161,30 @@ function ProtocolClientPage() {
     };
   }, [fetchData]);
 
+  const applyPreset = (preset: 'today' | 'yesterday' | 'week' | 'month' | 'year') => {
+    const now = new Date(Date.now() + 3 * 60 * 60 * 1000);
+    const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const start = new Date(end);
+
+    if (preset === 'yesterday') {
+      start.setUTCDate(start.getUTCDate() - 1);
+      end.setUTCDate(end.getUTCDate() - 1);
+    } else if (preset === 'week') {
+      start.setUTCDate(start.getUTCDate() - 6);
+    } else if (preset === 'month') {
+      start.setUTCDate(start.getUTCDate() - 29);
+    } else if (preset === 'year') {
+      start.setUTCMonth(0, 1);
+    }
+
+    const from = { year: start.getUTCFullYear(), month: start.getUTCMonth() + 1, day: start.getUTCDate() };
+    const to = { year: end.getUTCFullYear(), month: end.getUTCMonth() + 1, day: end.getUTCDate() };
+    setQueryParams({
+      fyear: from.year, fmonth: from.month, fday: from.day,
+      tyear: to.year, tmonth: to.month, tday: to.day,
+    });
+  };
+
   const handleFromDateChange = (date: Date | null) => {
     if (date) {
       setQueryParams({
@@ -221,7 +257,14 @@ function ProtocolClientPage() {
 
       <div className="m-auto rounded-md h-fit px-4 py-2 w-fit bg-background-shade">
         <div className="text-center">{t('protocol:filtersTitle')}</div>
-        <div className="flex items-center">
+        <div className="mb-3 flex flex-wrap justify-center gap-2">
+          <button type="button" onClick={() => applyPreset('today')} className="rounded border px-3 py-1">Сегодня</button>
+          <button type="button" onClick={() => applyPreset('yesterday')} className="rounded border px-3 py-1">Вчера</button>
+          <button type="button" onClick={() => applyPreset('week')} className="rounded border px-3 py-1">Неделя</button>
+          <button type="button" onClick={() => applyPreset('month')} className="rounded border px-3 py-1">Месяц</button>
+          <button type="button" onClick={() => applyPreset('year')} className="rounded border px-3 py-1">Год</button>
+        </div>
+        <div className="flex flex-wrap items-center">
           <label htmlFor="fromDate" className="mr-2">
             {t('protocol:filters.fromDate')}
           </label>
