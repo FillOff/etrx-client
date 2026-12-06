@@ -8,7 +8,7 @@ import { useQueryState } from '@/hooks/useQueryState';
 import { loadResults, UserDivisionMatrix, UserTypeMatrix, TaskDetail } from '@/app/services/results';
 import styles from './results.module.css';
 
-type View = 'matrix' | 'types' | 'tasks';
+type View = 'matrix' | 'types' | 'tasks' | 'tags' | 'tagTasks';
 type SortDirection = 'asc' | 'desc';
 
 function dateDefaults() {
@@ -35,6 +35,18 @@ function ResultsClientPage() {
   const [matrix, setMatrix] = useState<UserDivisionMatrix[]>([]);
   const [typeRows, setTypeRows] = useState<UserTypeMatrix[]>([]);
   const [tasks, setTasks] = useState<TaskDetail[]>([]);
+  const [tagLevels, setTagLevels] = useState<{division: string; difficulty: number}[]>([]);
+  const [tagRatings, setTagRatings] = useState<number[]>([]);
+  const [tagDifficulties, setTagDifficulties] = useState<number[]>([]);
+  const [availableTags, setAvailableTags] = useState<{name: string; priority: number}[]>([]);
+  const [tagGroups, setTagGroups] = useState<string[][]>([]);
+  const [tagDivision, setTagDivision] = useState('');
+  const [tagRating, setTagRating] = useState('');
+  const [tagDifficulty, setTagDifficulty] = useState('');
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [tagRows, setTagRows] = useState<{handle: string; name: string; rating: number; tag: string; count: number}[]>([]);
+  const [tagTasks, setTagTasks] = useState<TaskDetail[]>([]);
+  const [selectedTag, setSelectedTag] = useState('');
   const [view, setView] = useState<View>('matrix');
   const [selectedDivision, setSelectedDivision] = useState('ALL');
   const [selectedType, setSelectedType] = useState('CONTESTANT');
@@ -48,7 +60,28 @@ function ResultsClientPage() {
   const [error, setError] = useState<Error | null>(null);
   const [detailError, setDetailError] = useState<Error | null>(null);
   const [tasksError, setTasksError] = useState<Error | null>(null);
+  const [tagError, setTagError] = useState<Error | null>(null);
+  const [tagTasksError, setTagTasksError] = useState<Error | null>(null);
+  const [tagLoading, setTagLoading] = useState(false);
+  const [tagTasksLoading, setTagTasksLoading] = useState(false);
   const [revision, setRevision] = useState(0);
+
+  // API result facts may carry tag names in the database's original order.
+  // Match them to Ladder columns using the priority order returned by Ladder.
+  const tagRowCounts = useMemo(() => {
+    const priority = new Map(availableTags.map((tag, index) => [tag.name, index]));
+    const counts = new Map<string, number>();
+    for (const row of tagRows) {
+      const canonicalTag = row.tag
+        .split(' + ')
+        .map((tag) => tag.trim())
+        .sort((a, b) => (priority.get(a) ?? Number.MAX_SAFE_INTEGER) -
+          (priority.get(b) ?? Number.MAX_SAFE_INTEGER))
+        .join(' + ');
+      counts.set(`${row.handle}\u0000${canonicalTag}`, row.count);
+    }
+    return counts;
+  }, [tagRows, availableTags]);
 
   useEffect(() => {
     const key = searchParams.get('sortKey');
@@ -121,6 +154,121 @@ function ResultsClientPage() {
       .finally(() => { if (!controller.signal.aborted) setTasksLoading(false); });
     return () => controller.abort();
   }, [periodQuery, selectedDivision, selectedType, selectedUser, view, revision]);
+
+  const ladderApi = `${process.env.NEXT_PUBLIC_API_URL}/api/ladder`;
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${ladderApi}/levels`, { signal: controller.signal })
+      .then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); })
+      .then((data) => { if (!controller.signal.aborted) setTagLevels(data); })
+      .catch(() => { if (!controller.signal.aborted) setTagLevels([]); });
+    return () => controller.abort();
+  }, [ladderApi]);
+
+  useEffect(() => {
+    if (!tagDivision) { setTagRatings([]); setTagDifficulties([]); setAvailableTags([]); return; }
+    const controller = new AbortController();
+    fetch(`${ladderApi}/ratings?${new URLSearchParams({ division: tagDivision })}`, { signal: controller.signal })
+      .then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); })
+      .then((data) => { if (!controller.signal.aborted) setTagRatings(data); })
+      .catch(() => { if (!controller.signal.aborted) setTagRatings([]); });
+    return () => controller.abort();
+  }, [ladderApi, tagDivision]);
+
+  useEffect(() => {
+    if (!tagDivision) { setTagDifficulties([]); return; }
+    const query = new URLSearchParams({ division: tagDivision });
+    if (tagRating) query.set('rating', tagRating);
+    const controller = new AbortController();
+    fetch(`${ladderApi}/difficulties?${query}`, { signal: controller.signal })
+      .then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); })
+      .then((data) => { if (!controller.signal.aborted) setTagDifficulties(data); })
+      .catch(() => { if (!controller.signal.aborted) setTagDifficulties([]); });
+    return () => controller.abort();
+  }, [ladderApi, tagDivision, tagRating]);
+
+  useEffect(() => {
+    if (!tagDivision) { setAvailableTags([]); return; }
+    const query = new URLSearchParams({ division: tagDivision, groupLimit: '1', includeProblems: 'false' });
+    if (tagRating) query.set('rating', tagRating);
+    if (tagDifficulty) query.set('difficulty', tagDifficulty);
+    const controller = new AbortController();
+    fetch(`${ladderApi}?${query}`, { signal: controller.signal })
+      .then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); })
+      .then((data) => { if (!controller.signal.aborted) setAvailableTags(data.availableTags ?? []); })
+      .catch(() => { if (!controller.signal.aborted) setAvailableTags([]); });
+    return () => controller.abort();
+  }, [ladderApi, tagDivision, tagRating, tagDifficulty]);
+
+  useEffect(() => {
+    if (!tagDivision || selectedTags.length === 0) {
+      setTagGroups([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const loadGroups = async () => {
+      const groups: string[][] = [];
+      let offset = 0;
+      let total = Number.POSITIVE_INFINITY;
+      while (offset < total && !controller.signal.aborted) {
+        const query = new URLSearchParams({
+          division: tagDivision,
+          groupOffset: String(offset),
+          groupLimit: '100',
+          includeProblems: 'false',
+        });
+        if (tagRating) query.set('rating', tagRating);
+        if (tagDifficulty) query.set('difficulty', tagDifficulty);
+        selectedTags.forEach((tag) => query.append('tags', tag));
+        const response = await fetch(`${ladderApi}?${query}`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        groups.push(...(data.groups ?? []).map((group: {tags: string[]}) => group.tags));
+        total = data.totalGroups ?? groups.length;
+        offset += data.groups?.length ?? 0;
+        if (!data.groups?.length) break;
+      }
+      if (!controller.signal.aborted) setTagGroups(groups);
+    };
+    void loadGroups().catch(() => {
+      if (!controller.signal.aborted) setTagGroups([]);
+    });
+    return () => controller.abort();
+  }, [ladderApi, tagDivision, tagRating, tagDifficulty, selectedTags.join('|')]);
+
+  useEffect(() => {
+    if (view !== 'tags' || selectedTags.length === 0 || !tagDivision) { setTagRows([]); setTagLoading(false); return; }
+    const query = new URLSearchParams(periodQuery);
+    query.set('division', tagDivision);
+    if (tagRating) query.set('rating', tagRating);
+    if (tagDifficulty) query.set('difficulty', tagDifficulty);
+    selectedTags.forEach((tag) => query.append('tags', tag));
+    const controller = new AbortController();
+    setTagError(null); setTagLoading(true);
+    void loadResults<{handle: string; name: string; rating: number; tag: string; count: number}>(
+      'results-by-tags', query.toString(), controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setTagRows(data); })
+      .catch((err: Error) => { if (!controller.signal.aborted) setTagError(err); })
+      .finally(() => { if (!controller.signal.aborted) setTagLoading(false); });
+    return () => controller.abort();
+  }, [view, periodQuery, tagDivision, tagRating, tagDifficulty, selectedTags.join('|'), revision]);
+
+  useEffect(() => {
+    if (view !== 'tagTasks' || !selectedUser || !selectedTag) { setTagTasksLoading(false); return; }
+    const query = new URLSearchParams(periodQuery);
+    query.set('division', tagDivision);
+    if (tagRating) query.set('rating', tagRating);
+    if (tagDifficulty) query.set('difficulty', tagDifficulty);
+    const controller = new AbortController();
+    setTagTasks([]); setTagTasksError(null); setTagTasksLoading(true);
+    void loadResults<TaskDetail>(`results-tag-tasks/${encodeURIComponent(selectedUser.handle)}/${encodeURIComponent(selectedTag)}`,
+      query.toString(), controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setTagTasks(data); })
+      .catch((err: Error) => { if (!controller.signal.aborted) setTagTasksError(err); })
+      .finally(() => { if (!controller.signal.aborted) setTagTasksLoading(false); });
+    return () => controller.abort();
+  }, [view, selectedUser, selectedTag, periodQuery, tagDivision, tagRating, tagDifficulty, revision]);
 
   function applyPreset(preset: 'today' | 'yesterday' | 'week' | 'month' | 'year') {
     const today = new Date(Date.now() + 3 * 60 * 60 * 1000);
@@ -221,7 +369,16 @@ function ResultsClientPage() {
         <Link href={`/protocol?${protocolQuery.toString()}`} className="underline">{t('results:filters.protocol')}</Link>
       </div>
 
-      {view !== 'matrix' && <button type="button" className={styles.back}
+      <div className={styles.viewTabs} role="tablist" aria-label={t('results:views.label')}>
+        <button type="button" role="tab" aria-selected={['matrix', 'types', 'tasks'].includes(view)}
+          className={['matrix', 'types', 'tasks'].includes(view) ? styles.activeTab : ''}
+          onClick={() => setView('matrix')}>{t('results:views.divisions')}</button>
+        <button type="button" role="tab" aria-selected={['tags', 'tagTasks'].includes(view)}
+          className={['tags', 'tagTasks'].includes(view) ? styles.activeTab : ''}
+          onClick={() => setView('tags')}>{t('results:views.tags')}</button>
+      </div>
+
+      {(view === 'types' || view === 'tasks') && <button type="button" className={styles.back}
         onClick={() => {
           if (view === 'tasks') {
             setView('types');
@@ -327,6 +484,97 @@ function ResultsClientPage() {
                   <td>{task.problemRating && task.problemRating > 0 ? task.problemRating : '—'}</td>
                 </tr>)}
                 {tasks.length === 0 && <tr><td colSpan={3}>{t('results:tasks.empty')}</td></tr>}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </>}
+
+      {view === 'tags' && <>
+        <h2 className="mb-2 mt-6 text-xl font-bold">{t('results:tagMatrix.title')}</h2>
+        <p className="mb-3 text-sm">{t('results:tagMatrix.hint')}</p>
+        <fieldset className={styles.tagFilters}>
+          <label>{t('problem:tableHeaders.division')}
+            <select value={tagDivision} onChange={(e) => { setTagDivision(e.target.value); setTagRating(''); setTagDifficulty(''); setSelectedTags([]); }}>
+              <option value="">{t('ladder:choose')}</option>
+              {[...new Set(tagLevels.map((level) => level.division))].map((division) => <option key={division} value={division}>{division}</option>)}
+            </select>
+          </label>
+          <label>{t('problem:tableHeaders.rating')}
+            <select value={tagRating} disabled={!tagDivision} onChange={(e) => { setTagRating(e.target.value); setTagDifficulty(''); setSelectedTags([]); }}>
+              <option value="">{t('ladder:anyRating')}</option>
+              {tagRatings.map((rating) => <option key={rating} value={rating}>{rating || t('ladder:noRating')}</option>)}
+            </select>
+          </label>
+          <label>{t('problem:tableHeaders.difficulty')}
+            <select value={tagDifficulty} disabled={!tagDivision} onChange={(e) => { setTagDifficulty(e.target.value); setSelectedTags([]); }}>
+              <option value="">{t('ladder:anyDifficulty')}</option>
+              {tagDifficulties.map((difficulty) => <option key={difficulty} value={difficulty}>{difficulty}</option>)}
+            </select>
+          </label>
+        </fieldset>
+        {tagDivision && <fieldset className={styles.tagPicker}>
+          <legend>{t('problem:filters.tags')}</legend>
+          {availableTags.length === 0 ? <span>{t('results:tagMatrix.noTags')}</span> : availableTags.map((tag) => (
+            <label key={tag.name}>
+              <input type="checkbox" checked={selectedTags.includes(tag.name)} onChange={() => setSelectedTags((current) =>
+                current.includes(tag.name) ? current.filter((value) => value !== tag.name) : [...current, tag.name])} />
+              {tag.name}
+            </label>
+          ))}
+        </fieldset>}
+        {!tagDivision && <p className="mt-4">{t('ladder:selectLevel')}</p>}
+        {tagDivision && selectedTags.length === 0 && <p className="mt-4">{t('results:tagMatrix.selectTags')}</p>}
+        {tagError && <p role="alert" className="text-red-500">{tagError.message}</p>}
+        {tagLoading && <GizmoSpinner />}
+        {tagDivision && selectedTags.length > 0 && !tagLoading && <div className={styles.scroll}>
+          <table className={styles.summary}>
+            <thead><tr>
+              <th scope="col">{t('results:matrix.name')}</th>
+              {tagGroups.map((group, index) => {
+                const groupKey = group.join(' + ');
+                return <th scope="col" key={groupKey} title={groupKey}>
+                  <span className={styles.tagNumber} title={groupKey}>{index + 1}</span>
+                </th>;
+              })}
+            </tr></thead>
+            <tbody>
+              {[...new Map(tagRows.map((row) => [row.handle, {handle: row.handle, name: row.name}])).values()]
+                .sort((a, b) => a.name.localeCompare(b.name, i18n.language, {sensitivity: 'base'}))
+                .map((user) => <tr key={user.handle}>
+                  <th scope="row">{nameCell(user.handle, user.name)}</th>
+                  {tagGroups.map((group) => {
+                    const groupKey = group.join(' + ');
+                    const count = tagRowCounts.get(`${user.handle}\u0000${groupKey}`) ?? 0;
+                    return <td key={groupKey}><button type="button" className={styles.cellLink} disabled={count === 0}
+                      title={groupKey} onClick={() => { setSelectedUser(user); setSelectedTag(groupKey); setView('tagTasks'); }}>
+                      {count}
+                    </button></td>;
+                  })}
+                </tr>)}
+              {tagRows.length === 0 && <tr><td colSpan={tagGroups.length + 1}>{t('results:empty')}</td></tr>}
+            </tbody>
+          </table>
+        </div>}
+      </>}
+
+      {view === 'tagTasks' && selectedUser && <>
+        <button type="button" className={styles.back} onClick={() => setView('tags')}>← {t('results:tagMatrix.back')}</button>
+        <h2 className="mb-2 mt-6 text-xl font-bold">{t('results:tagMatrix.tasksTitle', {name: selectedUser.name || selectedUser.handle, tag: selectedTag})}</h2>
+        <div className={styles.scroll} aria-busy={tagTasksLoading}>
+          {tagTasksLoading ? <GizmoSpinner /> : tagTasksError ? <p role="alert" className="text-red-500">{tagTasksError.message}</p> : (
+            <table className={styles.summary}>
+              <thead><tr><th>{t('results:tasks.problem')}</th><th>{t('results:tasks.contest')}</th><th>{t('results:tasks.rating')}</th></tr></thead>
+              <tbody>
+                {tagTasks.map((task) => <tr key={`${task.contestId}-${task.index}`}>
+                  <th scope="row"><a className="text-blue-600 underline" target="_blank" rel="noopener noreferrer"
+                    href={`https://codeforces.com/contest/${task.contestId}/problem/${encodeURIComponent(task.index)}`}>
+                    {task.index}{' — '}{task.problemName || task.index}
+                  </a></th>
+                  <td><a className="text-blue-600 underline" target="_blank" rel="noopener noreferrer" href={`https://codeforces.com/contest/${task.contestId}`}>{task.contestId}</a></td>
+                  <td>{task.problemRating && task.problemRating > 0 ? task.problemRating : '—'}</td>
+                </tr>)}
+                {tagTasks.length === 0 && !tagTasksError && !tagTasksLoading && <tr><td colSpan={3}>{t('results:tasks.empty')}</td></tr>}
               </tbody>
             </table>
           )}

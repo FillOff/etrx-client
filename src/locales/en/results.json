@@ -41,5 +41,18 @@
   "sort": {
     "aria": "Sort {{label}}",
     "title": "Change sorting"
+  },
+  "views": {
+    "label": "Table view",
+    "divisions": "By divisions",
+    "tags": "By tags"
+  },
+  "tagMatrix": {
+    "title": "Results by tags",
+    "hint": "Choose a division, rating and difficulty, then select tags. Cells show the number of solved problems; select a number to open the problem list. Hover over a column number to see its tag name.",
+    "noTags": "No tags are available for the selected filters.",
+    "selectTags": "Select at least one tag.",
+    "back": "Back to tag table",
+    "tasksTitle": "{{name}} — problems tagged “{{tag}}”"
   }
 }
