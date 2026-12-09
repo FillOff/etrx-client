@@ -41,5 +41,25 @@
   "sort": {
     "aria": "Sort {{label}}",
     "title": "Change sorting"
+  },
+  "views": {
+    "label": "Results table view",
+    "divisions": "By divisions",
+    "tags": "By tags"
+  },
+  "presets": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "week": "Week",
+    "month": "Month",
+    "year": "Year"
+  },
+  "tagMatrix": {
+    "title": "Results by tags",
+    "hint": "Choose a division, rating and difficulty, then select tags. The table shows actual combinations of selected tags in the same order as the Ladder. Cells show solved task counts; click a number to open the task list. Hover over a column number to see its tag or combination.",
+    "noTags": "No tags for the selected filters.",
+    "selectTags": "Select at least one tag.",
+    "back": "Back to tag results",
+    "tasksTitle": "{{name}} — tasks for tag: {{tag}}"
   }
 }

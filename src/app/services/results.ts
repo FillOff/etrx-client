@@ -72,4 +72,20 @@ export interface TaskDetail {
   index: string;
   contestId: number;
   problemRating: number | null;
+  problemName?: string | null;
+}
+
+export interface TagMatrixRow {
+  handle: string;
+  name: string;
+  rating: number;
+  tag: string;
+  count: number;
+}
+
+export interface TagTaskDetail {
+  index: string;
+  contestId: number;
+  problemRating: number | null;
+  problemName?: string | null;
 }

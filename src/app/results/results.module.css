@@ -137,3 +137,51 @@
   border: 1px solid var(--background-shade1);
   border-radius: 5px;
 }
+
+.viewTabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 18px;
+  border-bottom: 1px solid var(--background-shade1);
+}
+.viewTabs button {
+  padding: 9px 14px;
+  border-bottom: 2px solid transparent;
+}
+.viewTabs button:hover { background: var(--background-shade); }
+.viewTabs .activeTab {
+  border-bottom-color: var(--main);
+  color: var(--main);
+  font-weight: 600;
+}
+.tagFilters, .tagPicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--background-shade1);
+  border-radius: 6px;
+}
+.tagFilters label { display: flex; align-items: center; gap: 8px; }
+.tagFilters select {
+  min-width: 110px;
+  padding: 5px 8px;
+  border: 1px solid var(--background-shade1);
+  border-radius: 4px;
+  background: var(--background);
+}
+.tagPicker { align-items: flex-start; }
+.tagPicker legend { padding: 0 4px; }
+.tagPicker label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.tagNumber {
+  display: inline-flex;
+  min-width: 34px;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  cursor: help;
+}
+.tagNumber:hover { background: var(--background-shade); }
