@@ -5,6 +5,30 @@
   "author": "Author",
   "updates": [
     {
+      "date": "10.12.2026",
+      "author": "Арсений",
+      "items": [
+        {
+          "type": "Added",
+          "details": [
+            "A results table for the task ladder has been added."
+          ]
+        }
+      ]
+    },
+    {
+      "date": "08.12.2026",
+      "author": "Артём Кравченко",
+      "items": [
+        {
+          "type": "Added",
+          "details": [
+            "Added a task hierarchy based on tags"
+          ]
+        }
+      ]
+    },
+    {
       "date": "22.11.2026",
       "author": "Арсений",
       "items": [
