@@ -24,5 +24,12 @@
     "fromDate": "От: ",
     "toDate": "До: ",
     "setContestId": "Id контеста: "
-  }
+  },
+  "quickRanges": {
+  "today": "Сегодня",
+  "yesterday": "Вчера",
+  "week": "Неделя",
+  "month": "Месяц",
+  "year": "Год"
+}
 }

@@ -169,6 +169,46 @@ function ProtocolClientPage() {
     }
   };
 
+    const handleDatePreset = (
+    preset: 'today' | 'yesterday' | 'week' | 'month' | 'year',
+  ) => {
+    const endDate = new Date();
+    endDate.setHours(0, 0, 0, 0);
+
+    const startDate = new Date(endDate);
+
+    switch (preset) {
+      case 'today':
+        break;
+
+      case 'yesterday':
+        startDate.setDate(startDate.getDate() - 1);
+        endDate.setDate(endDate.getDate() - 1);
+        break;
+
+      case 'week':
+        startDate.setDate(startDate.getDate() - 6);
+        break;
+
+      case 'month':
+        startDate.setDate(startDate.getDate() - 29);
+        break;
+
+      case 'year':
+        startDate.setMonth(0, 1);
+        break;
+    }
+
+    setQueryParams({
+      fyear: startDate.getFullYear(),
+      fmonth: startDate.getMonth() + 1,
+      fday: startDate.getDate(),
+      tyear: endDate.getFullYear(),
+      tmonth: endDate.getMonth() + 1,
+      tday: endDate.getDate(),
+    });
+  };
+
   const handleContestIdChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setQueryParams({
       contestid: e.target.value === '' ? null : Number(e.target.value),
@@ -220,8 +260,51 @@ function ProtocolClientPage() {
       </div>
 
       <div className="m-auto rounded-md h-fit px-4 py-2 w-fit bg-background-shade">
-        <div className="text-center">{t('protocol:filtersTitle')}</div>
-        <div className="flex items-center">
+                <div className="text-center">{t('protocol:filtersTitle')}</div>
+
+        <div className="flex flex-wrap justify-center gap-2 mb-3">
+          <button
+            type="button"
+            onClick={() => handleDatePreset('today')}
+            className="px-2 py-1 rounded border hover:bg-background"
+          >
+            {t('protocol:quickRanges.today')}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleDatePreset('yesterday')}
+            className="px-2 py-1 rounded border hover:bg-background"
+          >
+            {t('protocol:quickRanges.yesterday')}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleDatePreset('week')}
+            className="px-2 py-1 rounded border hover:bg-background"
+          >
+            {t('protocol:quickRanges.week')}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleDatePreset('month')}
+            className="px-2 py-1 rounded border hover:bg-background"
+          >
+            {t('protocol:quickRanges.month')}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleDatePreset('year')}
+            className="px-2 py-1 rounded border hover:bg-background"
+          >
+            {t('protocol:quickRanges.year')}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="fromDate" className="mr-2">
             {t('protocol:filters.fromDate')}
           </label>

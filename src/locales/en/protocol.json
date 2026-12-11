@@ -24,5 +24,12 @@
     "fromDate": "From: ",
     "toDate": "To: ",
     "setContestId": "Contest Id: "
-  }
+  },
+  "quickRanges": {
+  "today": "Today",
+  "yesterday": "Yesterday",
+  "week": "Week",
+  "month": "Month",
+  "year": "Year"
+}
 }
