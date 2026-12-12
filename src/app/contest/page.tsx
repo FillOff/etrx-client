@@ -10,11 +10,12 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useIsClient } from '@/hooks/useIsClient';
-import { useQueryState } from '@/hooks/useQueryState';
+import { usePageFilters } from '@/hooks/usePageFilters';
 import { GetContestsArgs, getContests } from '@/app/services/contests';
 import { unixToFormattedDate } from '@/libs/date';
 import { Table } from '@/app/components/Table';
 import ContestFilterSidebar from '@/app/components/contest-filter-sidebar';
+import { useFilterPanelCollapsed } from '@/app/services/ui-settings';
 import GizmoSpinner from '@/app/components/gizmo-spinner';
 import { Column, SortOrder } from '@/app/models/TableTypes';
 import { Contest, ContestForTable } from '@/app/models/Contest';
@@ -28,14 +29,17 @@ function ContestClientPage() {
   const { t, i18n } = useTranslation();
   const isClient = useIsClient();
 
-  const { searchParams, setQueryParams } = useQueryState({
-    page: DEFAULT_PAGE,
-    sortField: DEFAULT_SORT_FIELD,
-    sortOrder: DEFAULT_SORT_ORDER,
-    gymFilter: DEFAULT_GYM_FILTER,
-    source: null,
-    contestId: null,
-  });
+  const {
+    searchParams,
+    setQueryParams,
+    ready: filtersReady,
+  } = usePageFilters('contests', [
+    'sortField',
+    'sortOrder',
+    'gymFilter',
+    'source',
+    'contestId',
+  ]);
 
   const page = useMemo(
     () => Number(searchParams.get('page')) || DEFAULT_PAGE,
@@ -67,7 +71,8 @@ function ContestClientPage() {
   const [maxPage, setMaxPage] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<Error | null>(null);
-  const [isFiltersCollapsed, setIsFiltersCollapsed] = useState(false);
+  const [isFiltersCollapsed, setIsFiltersCollapsed, filterShellClassName] =
+    useFilterPanelCollapsed('contests');
 
   const isMounted = useRef(true);
 
@@ -114,7 +119,7 @@ function ContestClientPage() {
 
   useEffect(() => {
     isMounted.current = true;
-    if (isClient) {
+    if (isClient && filtersReady) {
       setIsLoading(true);
       setError(null);
       fetchData();
@@ -122,7 +127,7 @@ function ContestClientPage() {
     return () => {
       isMounted.current = false;
     };
-  }, [isClient, fetchData]);
+  }, [isClient, filtersReady, fetchData]);
 
   const handleSortChange = (newSortField: keyof ContestForTable) => {
     const effectiveSortField =
@@ -185,11 +190,12 @@ function ContestClientPage() {
     return <GizmoSpinner />;
   }
 
+  const open = (contest: ContestForTable) =>
+    window.open(`/etrx2/contest/${contest.contestId}`);
+
   return (
     <div className="flex flex-col md:flex-row gap-8 items-start mt-6">
-      <div
-        className={`filterSidebarShell ${isFiltersCollapsed ? 'filterSidebarShellCollapsed' : ''}`}
-      >
+      <div className={filterShellClassName}>
         <ContestFilterSidebar
           initialGymFilter={gymFilter}
           initialSource={source}
@@ -214,10 +220,12 @@ function ContestClientPage() {
           type="button"
           className="filterSidebarToggle"
           aria-label={
-            isFiltersCollapsed ? 'Показать фильтры' : 'Скрыть фильтры'
+            isFiltersCollapsed
+              ? t('common:showFilters')
+              : t('common:hideFilters')
           }
           aria-expanded={!isFiltersCollapsed}
-          onClick={() => setIsFiltersCollapsed((collapsed) => !collapsed)}
+          onClick={() => setIsFiltersCollapsed(!isFiltersCollapsed)}
         >
           <span aria-hidden="true">{isFiltersCollapsed ? '›' : '‹'}</span>
         </button>
@@ -241,9 +249,10 @@ function ContestClientPage() {
           sortOrder={sortOrder}
           onSortChange={handleSortChange}
 
-          onRowClick={(contest) =>
-            window.open(`/etrx2/contest/${contest.contestId}`)
-          }
+          cellActions={{
+            contestId: open,
+            Name: open,
+          }}
         />
       </div>
     </div>

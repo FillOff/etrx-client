@@ -26,10 +26,11 @@
     "setContestId": "Id контеста: "
   },
   "quickRanges": {
-  "today": "Сегодня",
-  "yesterday": "Вчера",
-  "week": "Неделя",
-  "month": "Месяц",
-  "year": "Год"
-}
+    "today": "Сегодня",
+    "yesterday": "Вчера",
+    "week": "Неделя",
+    "month": "Месяц",
+    "year": "Год"
+  },
+  "resultsLink": "Таблицы результатов за выбранные даты"
 }

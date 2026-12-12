@@ -4,10 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import DdStyles from './dropdown.module.css';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { changeLanguage } from '../../i18n/client';
 import Dropdown from './dropdown';
 import { useAuth } from './auth-provider';
-import { saveSettings } from '../services/auth';
 
 export default function Header() {
   const auth = useAuth();
@@ -21,12 +19,6 @@ export default function Header() {
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  const handleLanguageChange = async (lang: string) => {
-    await changeLanguage(lang);
-    if (auth.authenticated && (lang === 'ru' || lang === 'en'))
-      void saveSettings(lang).catch(() => {});
-  };
 
   const handleNavigation = useCallback(
     (targetPath: string) => {
@@ -122,60 +114,40 @@ export default function Header() {
       </div>
 
       <div className="flex items-center gap-4 ml-auto mr-2">
-        <div className="text-sm text-white py-2" aria-live="polite">
-          {auth.loading ? (
-            'Проверка входа…'
-          ) : auth.authenticated ? (
-            <>
-              <button
-                className="underline"
-                onClick={auth.openAccount}
-                title="Настройки аккаунта"
-              >
-                Вошёл: {auth.handle ?? auth.email ?? 'без хэндла'}
-                {auth.isAdmin ? ' (администратор)' : ''}
-                {auth.handle ? '' : ' · привяжите хэндл Codeforces'}
-              </button>
-              <button
-                className="ml-2 underline"
-                onClick={() => void auth.logout()}
-              >
-                Выйти
-              </button>
-            </>
-          ) : (
-            <>
-              <span>Не вошёл</span>
-              <button className="ml-2 underline" onClick={auth.openLogin}>
-                Войти
-              </button>
-            </>
-          )}
-        </div>
-        <Dropdown header={t('header:cl')}>
-          <button
-            className={DdStyles.dropdown_elem}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleLanguageChange('ru');
-            }}
-          >
-            Русский
-          </button>
-          <button
-            className={DdStyles.dropdown_elem}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleLanguageChange('en');
-            }}
-          >
-            English
-          </button>
-        </Dropdown>
-
         <div className="flex flex-col items-left text-xs text-white">
           <div>Version: {process.env.NEXT_PUBLIC_VERSION}</div>
         </div>
+        <button
+          type="button"
+          className={DdStyles.profileButton}
+          onClick={() => handleNavigation('/profile')}
+          aria-label={t('account:profile')}
+          title={
+            auth.authenticated
+              ? t('account:profileOf', {
+                  name: auth.handle ?? auth.email ?? '',
+                })
+              : t('account:profile')
+          }
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="26"
+            height="26"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+          </svg>
+          {auth.authenticated && !auth.handle && (
+            <span className={DdStyles.profileBadge} aria-hidden="true" />
+          )}
+        </button>
       </div>
     </div>
   );

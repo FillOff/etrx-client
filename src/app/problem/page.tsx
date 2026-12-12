@@ -30,6 +30,7 @@ import {
 import { useAuth } from '../components/auth-provider';
 import styles from './progress.module.css';
 import sidebarStyles from '../components/filter-sidebar.module.css';
+import { useFilterPanelCollapsed } from '../services/ui-settings';
 
 const progressRefreshIntervalMs = 60_000;
 const problemsPerPage = 100;
@@ -56,7 +57,6 @@ function ProblemClientPage() {
   const [syncing, setSyncing] = useState(false);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [progressError, setProgressError] = useState('');
-  const [progressInfo, setProgressInfo] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
   const syncBusy = useRef<string | null>(null);
   const markBusy = useRef(false);
@@ -73,7 +73,8 @@ function ProblemClientPage() {
   const [maxPage, setMaxPage] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<Error | null>(null);
-  const [isFiltersCollapsed, setIsFiltersCollapsed] = useState(false);
+  const [isFiltersCollapsed, setIsFiltersCollapsed, filterShellClassName] =
+    useFilterPanelCollapsed('problems');
 
   const {
     searchParams,
@@ -152,18 +153,9 @@ function ProblemClientPage() {
         if (signal?.aborted || currentOwner.current !== requestedOwner) return;
         setLastSync(result.lastSuccessAt);
         setProgressError(
-          result.success || !result.message
+          result.success || result.skipped || !result.message
             ? ''
-            : t(
-                result.skipped
-                  ? 'problem:progress.syncBusy'
-                  : 'problem:progress.syncFailed',
-              ),
-        );
-        setProgressInfo(
-          result.skipped && result.success && signal === undefined
-            ? t('problem:progress.syncRecent')
-            : '',
+            : t('problem:progress.syncFailed'),
         );
         setRevision((v) => v + 1);
       } catch {
@@ -181,7 +173,6 @@ function ProblemClientPage() {
     const controller = new AbortController();
     setProblems([]);
     setProgressError('');
-    setProgressInfo('');
     setLastSync(null);
     setSaving(null);
     setSyncing(false);
@@ -440,7 +431,7 @@ function ProblemClientPage() {
       {owner ? (
         <>
           <div
-            className={styles.toolbar}
+            className={sidebarStyles.toggleList}
             role="group"
             aria-label={t('problem:progress.filterLabel')}
           >
@@ -448,7 +439,7 @@ function ProblemClientPage() {
               <button
                 type="button"
                 key={status}
-                className={`${styles.button} ${styles[status]}`}
+                className={sidebarStyles.toggleBtn}
                 aria-pressed={statuses.includes(status)}
                 onClick={() => {
                   const selected = statuses.includes(status)
@@ -463,7 +454,7 @@ function ProblemClientPage() {
             ))}
             <button
               type="button"
-              className={styles.button}
+              className={sidebarStyles.toggleBtn}
               aria-pressed={hideSolved}
               onClick={() => {
                 setHideSolved(!hideSolved);
@@ -473,26 +464,14 @@ function ProblemClientPage() {
             >
               {t('problem:progress.hideSolved')}
             </button>
-            <button
-              type="button"
-              className={`${styles.button} ${styles.wide}`}
-              disabled={syncing}
-              onClick={() => refreshProgress()}
-            >
-              {t(`problem:progress.${syncing ? 'syncing' : 'refresh'}`)}
-            </button>
           </div>
-          {lastSync && (
-            <p className={styles.caption}>
-              {t('problem:progress.updated')}:{' '}
-              {new Date(lastSync).toLocaleString(i18n.language)}
-            </p>
-          )}
-          {progressInfo && !progressError && (
-            <p role="status" className={styles.message}>
-              {progressInfo}
-            </p>
-          )}
+          <p className={styles.caption}>
+            {syncing
+              ? t('problem:progress.syncing')
+              : lastSync
+                ? `${t('problem:progress.updated')}: ${new Date(lastSync).toLocaleString(i18n.language)}`
+                : ''}
+          </p>
           {progressError && (
             <p role="alert" className={`${styles.message} ${styles.error}`}>
               {progressError}
@@ -500,10 +479,10 @@ function ProblemClientPage() {
           )}
         </>
       ) : (
-        <p className={styles.message}>
+        <p>
           <button
             type="button"
-            className={`${styles.button} ${styles.wide}`}
+            className={sidebarStyles.toggleBtn}
             onClick={authenticated ? openAccount : openLogin}
           >
             {t(`problem:progress.${authenticated ? 'linkHandle' : 'login'}`)}
@@ -513,12 +492,15 @@ function ProblemClientPage() {
     </>
   );
 
+  const open = (p: ProblemForTable) =>
+    window.open(
+      `https://codeforces.com/problemset/problem/${p.contestId}/${p.index}`,
+    );
+
   return (
     <>
       <div className="flex flex-col md:flex-row gap-8 items-start mt-6">
-        <div
-          className={`filterSidebarShell ${isFiltersCollapsed ? 'filterSidebarShellCollapsed' : ''}`}
-        >
+        <div className={filterShellClassName}>
           <FilterSidebar
             totalBounds={totalBounds}
             currentBounds={currentBounds}
@@ -548,10 +530,12 @@ function ProblemClientPage() {
             type="button"
             className="filterSidebarToggle"
             aria-label={
-              isFiltersCollapsed ? 'Показать фильтры' : 'Скрыть фильтры'
+              isFiltersCollapsed
+                ? t('common:showFilters')
+                : t('common:hideFilters')
             }
             aria-expanded={!isFiltersCollapsed}
-            onClick={() => setIsFiltersCollapsed((collapsed) => !collapsed)}
+            onClick={() => setIsFiltersCollapsed(!isFiltersCollapsed)}
           >
             <span aria-hidden="true">{isFiltersCollapsed ? '›' : '‹'}</span>
           </button>
@@ -578,11 +562,11 @@ function ProblemClientPage() {
             sortField={filters.sortField as keyof ProblemForTable}
             sortOrder={filters.sortOrder as SortOrder}
             onSortChange={handleSortChange}
-            onRowClick={(p) =>
-              window.open(
-                `https://codeforces.com/problemset/problem/${p.contestId}/${p.index}`,
-              )
-            }
+            cellActions={{
+              contestId: open,
+              index: open,
+              name: open,
+            }}
           />
         </div>
       </div>

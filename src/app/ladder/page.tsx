@@ -21,6 +21,7 @@ import styles from './page.module.css';
 import progressStyles from '../problem/progress.module.css';
 import sidebarStyles from '../components/filter-sidebar.module.css';
 import { CollapsibleGrid } from '../components/filter-sidebar';
+import { useFilterPanelCollapsed } from '../services/ui-settings';
 
 async function fetchAccountLadder([url]: readonly [
   string,
@@ -56,7 +57,8 @@ export default function LadderPage() {
   const selectedTags = params.getAll('tags');
   const rating = params.get('rating') || '';
   const selectedTagsKey = selectedTags.join('\n');
-  const [isFiltersCollapsed, setIsFiltersCollapsed] = useState(false);
+  const [isFiltersCollapsed, setIsFiltersCollapsed, filterShellClassName] =
+    useFilterPanelCollapsed('ladder');
   const [draft, setDraft] = useState({
     division,
     rating,
@@ -209,9 +211,7 @@ export default function LadderPage() {
   return (
     <main className={styles.page}>
       <div className="flex flex-col md:flex-row gap-8 items-start mt-6">
-        <div
-          className={`filterSidebarShell ${isFiltersCollapsed ? 'filterSidebarShellCollapsed' : ''}`}
-        >
+        <div className={filterShellClassName}>
           <aside className={sidebarStyles.sidebar}>
             <fieldset
               className={styles.sidebarFields}
@@ -233,6 +233,11 @@ export default function LadderPage() {
                     ))}
                   </select>
                 </label>
+                {Boolean(levels.data?.length) && !draft.division && (
+                  <p className={sidebarStyles.caption}>
+                    {t('ladder:selectLevel')}
+                  </p>
+                )}
               </div>
               <div className={sidebarStyles.section}>
                 <label className={styles.field}>
@@ -338,10 +343,12 @@ export default function LadderPage() {
             type="button"
             className="filterSidebarToggle"
             aria-label={
-              isFiltersCollapsed ? 'Показать фильтры' : 'Скрыть фильтры'
+              isFiltersCollapsed
+                ? t('common:showFilters')
+                : t('common:hideFilters')
             }
             aria-expanded={!isFiltersCollapsed}
-            onClick={() => setIsFiltersCollapsed((collapsed) => !collapsed)}
+            onClick={() => setIsFiltersCollapsed(!isFiltersCollapsed)}
           >
             <span aria-hidden="true">{isFiltersCollapsed ? '›' : '‹'}</span>
           </button>
@@ -349,17 +356,19 @@ export default function LadderPage() {
 
         <div className="flex-1 w-full min-w-0">
           <h1>{t('header:ladder')}</h1>
-          {owner && (progress.error || progress.data?.success === false) && (
-            <p role="alert">
-              {t('problem:progress.syncFailed')}{' '}
-              <button
-                className="underline"
-                onClick={() => void progress.mutate()}
-              >
-                {t('problem:progress.retry')}
-              </button>
-            </p>
-          )}
+          {owner &&
+            (progress.error ||
+              (progress.data?.success === false && !progress.data.skipped)) && (
+              <p role="alert">
+                {t('problem:progress.syncFailed')}{' '}
+                <button
+                  className="underline"
+                  onClick={() => void progress.mutate()}
+                >
+                  {t('problem:progress.retry')}
+                </button>
+              </p>
+            )}
           {(levels.error ||
             ratings.error ||
             difficulties.error ||
@@ -389,12 +398,13 @@ export default function LadderPage() {
             ladder.isLoading) && <p role="status">{t('ladder:loading')}</p>}
           {levels.data?.length === 0 && <p>{t('ladder:noLevels')}</p>}
           {Boolean(levels.data?.length) && !division && (
-            <p>{t('ladder:selectLevel')}</p>
+            <div className="text-center py-10">{t('ladder:noData')}</div>
           )}
           {preferencesReady && firstPage && (
             <>
               <p className={styles.stats}>
                 <a
+                  className="actionButton"
                   href={participantReportUrl(selection)}
                   target="_blank"
                   rel="noreferrer"
@@ -492,6 +502,7 @@ function ProblemGroup({
         <>
           <p className={styles.stats}>
             <a
+              className="actionButton"
               href={participantReportUrl(selection, group.tags)}
               target="_blank"
               rel="noreferrer"

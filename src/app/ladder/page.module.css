@@ -1,6 +1,5 @@
 .page {
   margin: 0 auto;
-  padding: 0 1.25rem;
 }
 .page h1 {
   font-size: 1.875rem;
@@ -24,7 +23,7 @@
 .stats {
   margin: 1rem 0;
 }
-.page a {
+.group td a {
   text-decoration: underline;
 }
 .group {

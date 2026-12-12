@@ -22,6 +22,7 @@ import {
   UserContestProtocolForTable,
 } from '../../../models/Submission';
 import { useParams, useSearchParams } from 'next/navigation';
+import BackButton from '@/app/components/back-button';
 import { User } from '@/app/models/User';
 import { getUser } from '@/app/services/users';
 import { Contest } from '@/app/models/Contest';
@@ -166,30 +167,37 @@ function ProtocolClientPage() {
     (sub, index) => ({ ...sub, id: `${sub.index}-${index}` }),
   );
 
+  const open = (sub: UserContestProtocolForTable) => {
+    if (contest?.source?.toLowerCase() === 'ioi') {
+      window.open(
+        `https://ioi.contest.codeforces.com/group/32KGsXgiKA/contest/${contestId}/problem/${sub.index}`,
+      );
+    } else if (!contest?.gym) {
+      window.open(
+        `https://codeforces.com/problemset/problem/${contestId}/${sub.index}`,
+      );
+    } else {
+      window.open(
+        `https://codeforces.com/gym/${contestId}/problem/${sub.index}`,
+      );
+    }
+  };
+
   return (
     <>
-      <h1 className="text-3xl w-full text-center font-bold mb-5">{`${t('protocol:protocolTableTitle')}: ${user?.lastName} ${user?.firstName} - #${contestId}`}</h1>
+      <h1 className="text-3xl w-full text-center font-bold my-5">{`${t('protocol:protocolTableTitle')}: ${user?.lastName} ${user?.firstName} - #${contestId}`}</h1>
 
+      <div className="tableToolbar">
+        <BackButton
+          fallback={`/protocol/${encodeURIComponent(handle)}?${searchParams.toString()}`}
+        />
+      </div>
       <Table
         columns={columns}
         data={tableData}
         isLoading={isLoading}
         error={error}
-        onRowClick={(sub) => {
-          if (contest?.source?.toLowerCase() === 'ioi') {
-            window.open(
-              `https://ioi.contest.codeforces.com/group/32KGsXgiKA/contest/${contestId}/problem/${sub.index}`,
-            );
-          } else if (!contest?.gym) {
-            window.open(
-              `https://codeforces.com/problemset/problem/${contestId}/${sub.index}`,
-            );
-          } else {
-            window.open(
-              `https://codeforces.com/gym/${contestId}/problem/${sub.index}`,
-            );
-          }
-        }}
+        onRowClick={open}
       />
     </>
   );

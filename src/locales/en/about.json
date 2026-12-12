@@ -5,6 +5,33 @@
   "author": "Author",
   "updates": [
     {
+      "date": "13.12.2026",
+      "author": "Александр",
+      "items": [
+        {
+          "type": "Added",
+          "details": [
+            "DL authorization has been added",
+            "Settings saving has been added to the system"
+          ]
+        },
+        {
+          "type": "Reworked/Changed",
+          "details": [
+            "The authorization system has been redone",
+            "The server-side of the project has been redone",
+            "The interface on some pages has been reworked"
+          ]
+        },
+        {
+          "type": "Fixed",
+          "details": [
+            "Now the system does not require authorization for actions"
+          ]
+        }
+      ]
+    },
+    {
       "date": "10.12.2026",
       "author": "Арсений",
       "items": [
@@ -98,7 +125,9 @@
         },
         {
           "type": "Reworked/Changed",
-          "details": ["Reworked filters for contests"]
+          "details": [
+            "Reworked filters for contests"
+          ]
         }
       ]
     },
@@ -129,7 +158,9 @@
         },
         {
           "type": "Reworked/Changed",
-          "details": ["Protocol system has been reworked"]
+          "details": [
+            "Protocol system has been reworked"
+          ]
         }
       ]
     },
@@ -151,7 +182,9 @@
       "items": [
         {
           "type": "Reworked/Changed",
-          "details": ["Changing of language has been reworked"]
+          "details": [
+            "Changing of language has been reworked"
+          ]
         }
       ]
     },
@@ -173,7 +206,9 @@
       "items": [
         {
           "type": "Added",
-          "details": ["Sorting by count of solves has been added"]
+          "details": [
+            "Sorting by count of solves has been added"
+          ]
         }
       ]
     },
@@ -259,7 +294,9 @@
       "items": [
         {
           "type": "Added",
-          "details": ["Sorting the protocol table"]
+          "details": [
+            "Sorting the protocol table"
+          ]
         },
         {
           "type": "Reworked/Changed",
@@ -325,7 +362,9 @@
         },
         {
           "type": "Reworked/Changed",
-          "details": ["Code refactoring"]
+          "details": [
+            "Code refactoring"
+          ]
         }
       ]
     },
@@ -347,7 +386,9 @@
       "items": [
         {
           "type": "Reworked/Changed",
-          "details": ["Rework protocol and contest submissions"]
+          "details": [
+            "Rework protocol and contest submissions"
+          ]
         }
       ]
     },
@@ -357,11 +398,15 @@
       "items": [
         {
           "type": "Added",
-          "details": ["Added protocol with time and contest filtering"]
+          "details": [
+            "Added protocol with time and contest filtering"
+          ]
         },
         {
           "type": "Reworked/Changed",
-          "details": ["The data is now updated once every 30 minutes"]
+          "details": [
+            "The data is now updated once every 30 minutes"
+          ]
         }
       ]
     },
@@ -371,7 +416,9 @@
       "items": [
         {
           "type": "Added",
-          "details": ["Added data localization"]
+          "details": [
+            "Added data localization"
+          ]
         }
       ]
     },
@@ -394,7 +441,9 @@
       "items": [
         {
           "type": "Reworked/Changed",
-          "details": ["Links unification (now they are the same as on etr)"]
+          "details": [
+            "Links unification (now they are the same as on etr)"
+          ]
         }
       ]
     },
@@ -404,7 +453,9 @@
       "items": [
         {
           "type": "Added",
-          "details": ["Added task filtering by rating and points"]
+          "details": [
+            "Added task filtering by rating and points"
+          ]
         }
       ]
     },
@@ -475,7 +526,9 @@
         },
         {
           "type": "Fixed",
-          "details": ["Data when displaying all user attempts was incorrect"]
+          "details": [
+            "Data when displaying all user attempts was incorrect"
+          ]
         }
       ]
     },
@@ -485,11 +538,16 @@
       "items": [
         {
           "type": "Added",
-          "details": ["About page, i.e., this page"]
+          "details": [
+            "About page, i.e., this page"
+          ]
         },
         {
           "type": "Reworked/Changed",
-          "details": ["Display of attempts in the contest table", "Sidebar"]
+          "details": [
+            "Display of attempts in the contest table",
+            "Sidebar"
+          ]
         },
         {
           "type": "Fixed",

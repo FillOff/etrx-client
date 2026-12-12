@@ -1,3 +1,4 @@
+import { tr } from '@/libs/tr';
 export type Division = 'ALL' | 'Div1' | 'Div2' | 'Div3' | 'Div4';
 export type ParticipantType =
   'CONTESTANT' | 'VIRTUAL' | 'OUT_OF_COMPETITION' | 'PRACTICE';
@@ -38,9 +39,12 @@ export async function loadResults<T>(
   params: string,
   signal: AbortSignal,
 ): Promise<T[]> {
-  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/submissions/${endpoint}?${params}`, {
-    signal,
-  });
+  const response = await fetch(
+    `${process.env.NEXT_PUBLIC_API_URL}/api/submissions/${endpoint}?${params}`,
+    {
+      signal,
+    },
+  );
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     const validation = body?.errors
@@ -49,22 +53,42 @@ export async function loadResults<T>(
     throw new Error(
       body?.message ||
         validation ||
-        `Не удалось загрузить результаты: HTTP ${response.status}`,
+        tr(
+          `Не удалось загрузить результаты: HTTP ${response.status}`,
+          `Could not load results: HTTP ${response.status}`,
+        ),
     );
   }
   const data: unknown = await response.json();
   if (!Array.isArray(data))
-    throw new Error('Сервер вернул неверный формат результатов.');
+    throw new Error(
+      tr(
+        'Сервер вернул неверный формат результатов.',
+        'The server returned results in an invalid format.',
+      ),
+    );
   return data as T[];
 }
 
 export interface UserDivisionMatrix {
-  handle: string; name: string; rating: number;
-  all: number; div1: number; div2: number; div3: number; div4: number;
+  handle: string;
+  name: string;
+  rating: number;
+  all: number;
+  div1: number;
+  div2: number;
+  div3: number;
+  div4: number;
 }
 export interface UserTypeMatrix {
-  handle: string; name: string; rating: number;
-  contestant: number; virtual: number; outOfCompetition: number; practice: number; total: number;
+  handle: string;
+  name: string;
+  rating: number;
+  contestant: number;
+  virtual: number;
+  outOfCompetition: number;
+  practice: number;
+  total: number;
 }
 
 export interface TaskDetail {

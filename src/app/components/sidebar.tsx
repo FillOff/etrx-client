@@ -77,7 +77,7 @@ export function Sidebar({ sidebarId }: SidebarProps) {
             }}
             className={Styles.option}
           >
-            Главная
+            {t('account:nav.main')}
           </button>
           <button
             onClick={() => {
@@ -88,7 +88,16 @@ export function Sidebar({ sidebarId }: SidebarProps) {
           >
             {t('header:ladder')}
           </button>
-          <div className={Styles.category}>Контесты</div>
+          <button
+            onClick={() => {
+              toggle();
+              router.push('/profile');
+            }}
+            className={Styles.option}
+          >
+            {t('account:profile')}
+          </button>
+          <div className={Styles.category}>{t('account:nav.contests')}</div>
           <button
             onClick={() => {
               toggle();
@@ -96,7 +105,7 @@ export function Sidebar({ sidebarId }: SidebarProps) {
             }}
             className={Styles.option}
           >
-            Просмотреть все
+            {t('account:nav.viewAll')}
           </button>
           <button
             onClick={() => {
@@ -108,9 +117,9 @@ export function Sidebar({ sidebarId }: SidebarProps) {
             <span
               className={`${MiscStyles.add_ico} flex items-center justify-center`}
             ></span>
-            Добавить
+            {t('account:nav.add')}
           </button>
-          <div className={Styles.category}>Пользователи</div>
+          <div className={Styles.category}>{t('account:nav.users')}</div>
           <button
             onClick={() => {
               toggle();
@@ -118,7 +127,7 @@ export function Sidebar({ sidebarId }: SidebarProps) {
             }}
             className={Styles.option}
           >
-            Просмотреть всех
+            {t('account:nav.viewAllUsers')}
           </button>
         </div>
         <button
@@ -128,7 +137,7 @@ export function Sidebar({ sidebarId }: SidebarProps) {
           }}
           className={Styles.option}
         >
-          О сайте
+          {t('account:nav.about')}
         </button>
         <button
           onClick={() => {
@@ -139,7 +148,11 @@ export function Sidebar({ sidebarId }: SidebarProps) {
           className={`${Styles.integrated_button_cont} ${Styles.category} justify-start absolute bottom-5`}
         >
           <div className={Styles.integrated_button}></div>
-          <div>{auth.authenticated ? 'Выйти' : 'Войти'}</div>
+          <div>
+            {auth.authenticated
+              ? t('account:nav.logout')
+              : t('account:nav.login')}
+          </div>
         </button>
       </div>
       {open ? outOfSidebarPad : <></>}

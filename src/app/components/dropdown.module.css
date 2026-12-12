@@ -172,3 +172,30 @@
   border-bottom: none;
   border-radius: 0 0 5px 5px;
 }
+
+.profileButton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--main-white);
+  background: var(--main-dark);
+  transition: background 0.2s ease;
+}
+
+.profileButton:hover {
+  background: var(--main-light);
+}
+
+.profileBadge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--main-yellow);
+}

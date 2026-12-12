@@ -1,5 +1,7 @@
 'use client';
 
+import { tr } from '@/libs/tr';
+
 import { GetProblemsArgs } from '../models/GetProblemsArgs';
 import { apiFetch } from './auth';
 
@@ -92,7 +94,13 @@ export async function syncProgress(
     method: 'POST',
     signal,
   });
-  if (!response.ok) throw new Error(`Ошибка синхронизации: ${response.status}`);
+  if (!response.ok)
+    throw new Error(
+      tr(
+        `Ошибка синхронизации: ${response.status}`,
+        `Sync failed: ${response.status}`,
+      ),
+    );
   return response.json();
 }
 
@@ -111,5 +119,10 @@ export async function setProblemDeferred(
     },
   );
   if (!response.ok)
-    throw new Error(`Не удалось сохранить отметку: ${response.status}`);
+    throw new Error(
+      tr(
+        `Не удалось сохранить отметку: ${response.status}`,
+        `Could not save the mark: ${response.status}`,
+      ),
+    );
 }

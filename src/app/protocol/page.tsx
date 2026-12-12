@@ -20,27 +20,74 @@ import GizmoSpinner from '@/app/components/gizmo-spinner';
 import { Table } from '@/app/components/Table';
 import { Column } from '@/app/models/TableTypes';
 import { UsersProtocolForTable, UsersProtocol } from '../models/Submission';
-import { useQueryState } from '@/hooks/useQueryState';
-import { useDebounce } from '@/hooks/useDebounce';
+import { usePageFilters } from '@/hooks/usePageFilters';
+import { useRouter } from 'next/navigation';
 import { unixToFormattedDateTime } from '@/libs/date';
+import sidebarStyles from '../components/filter-sidebar.module.css';
+import { useFilterPanelCollapsed } from '../services/ui-settings';
+
+type DatePreset = 'today' | 'yesterday' | 'week' | 'month' | 'year';
+const datePresets: DatePreset[] = [
+  'today',
+  'yesterday',
+  'week',
+  'month',
+  'year',
+];
+
+function presetRange(preset: DatePreset) {
+  const endDate = new Date();
+  endDate.setHours(0, 0, 0, 0);
+  const startDate = new Date(endDate);
+  switch (preset) {
+    case 'today':
+      break;
+    case 'yesterday':
+      startDate.setDate(startDate.getDate() - 1);
+      endDate.setDate(endDate.getDate() - 1);
+      break;
+    case 'week':
+      startDate.setDate(startDate.getDate() - 6);
+      break;
+    case 'month':
+      startDate.setDate(startDate.getDate() - 29);
+      break;
+    case 'year':
+      startDate.setMonth(0, 1);
+      break;
+  }
+  return { from: startDate, to: endDate };
+}
+
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
 
 function ProtocolClientPage() {
   const { t } = useTranslation('protocol');
 
-  const defaultFilters = useMemo(() => {
-    const now = new Date();
-    return {
-      fyear: now.getFullYear(),
-      fmonth: now.getMonth() + 1,
-      fday: now.getDate(),
-      tyear: now.getFullYear(),
-      tmonth: now.getMonth() + 1,
-      tday: now.getDate(),
-      contestid: null,
-    };
-  }, []);
-
-  const { searchParams, setQueryParams } = useQueryState(defaultFilters);
+  const router = useRouter();
+  const {
+    searchParams,
+    setQueryParams,
+    ready: filtersReady,
+  } = usePageFilters('protocol', [
+    'range',
+    'fyear',
+    'fmonth',
+    'fday',
+    'tyear',
+    'tmonth',
+    'tday',
+    'contestid',
+  ]);
+  const range = useMemo(() => {
+    const value = searchParams.get('range');
+    return datePresets.includes(value as DatePreset)
+      ? (value as DatePreset)
+      : null;
+  }, [searchParams]);
 
   const isMounted = useRef(true);
   const [submissions, setSubmissions] = useState<UsersProtocol[]>([]);
@@ -48,6 +95,7 @@ function ProtocolClientPage() {
   const [error, setError] = useState<Error | null>(null);
 
   const fromDate = useMemo(() => {
+    if (range) return presetRange(range).from;
     const year = searchParams.get('fyear');
     const month = searchParams.get('fmonth');
     const day = searchParams.get('fday');
@@ -57,9 +105,10 @@ function ProtocolClientPage() {
     }
 
     return new Date();
-  }, [searchParams]);
+  }, [searchParams, range]);
 
   const toDate = useMemo(() => {
+    if (range) return presetRange(range).to;
     const year = searchParams.get('tyear');
     const month = searchParams.get('tmonth');
     const day = searchParams.get('tday');
@@ -69,7 +118,7 @@ function ProtocolClientPage() {
     }
 
     return new Date();
-  }, [searchParams]);
+  }, [searchParams, range]);
 
   const contestId = useMemo(() => {
     const id = searchParams.get('contestid');
@@ -89,7 +138,7 @@ function ProtocolClientPage() {
     [fromDate, toDate, contestId],
   );
 
-  const debouncedFilters = useDebounce(filters, 500);
+  const debouncedFilters = filters;
   const {
     fYear: debouncedFYear,
     fMonth: debouncedFMonth,
@@ -143,76 +192,62 @@ function ProtocolClientPage() {
 
   useEffect(() => {
     isMounted.current = true;
-    fetchData();
+    if (filtersReady) fetchData();
     return () => {
       isMounted.current = false;
     };
-  }, [fetchData]);
+  }, [fetchData, filtersReady]);
 
-  const handleFromDateChange = (date: Date | null) => {
-    if (date) {
+  const [isFiltersCollapsed, setIsFiltersCollapsed, filterShellClassName] =
+    useFilterPanelCollapsed('protocol');
+  const [draftFrom, setDraftFrom] = useState<Date>(fromDate);
+  const [draftTo, setDraftTo] = useState<Date>(toDate);
+  const [draftContestId, setDraftContestId] = useState(
+    contestId === null ? '' : String(contestId),
+  );
+
+  useEffect(() => {
+    setDraftFrom(fromDate);
+    setDraftTo(toDate);
+    setDraftContestId(contestId === null ? '' : String(contestId));
+  }, [fromDate, toDate, contestId]);
+
+  const applyFilters = (from: Date, to: Date, contest: string) => {
+    const preset = datePresets.find((value) => {
+      const presetDates = presetRange(value);
+      return sameDay(presetDates.from, from) && sameDay(presetDates.to, to);
+    });
+    if (preset) {
       setQueryParams({
-        fyear: date.getFullYear(),
-        fmonth: date.getMonth() + 1,
-        fday: date.getDate(),
+        range: preset,
+        fyear: null,
+        fmonth: null,
+        fday: null,
+        tyear: null,
+        tmonth: null,
+        tday: null,
+        contestid: contest === '' ? null : Number(contest),
       });
+      return;
     }
-  };
-
-  const handleToDateChange = (date: Date | null) => {
-    if (date) {
-      setQueryParams({
-        tyear: date.getFullYear(),
-        tmonth: date.getMonth() + 1,
-        tday: date.getDate(),
-      });
-    }
-  };
-
-    const handleDatePreset = (
-    preset: 'today' | 'yesterday' | 'week' | 'month' | 'year',
-  ) => {
-    const endDate = new Date();
-    endDate.setHours(0, 0, 0, 0);
-
-    const startDate = new Date(endDate);
-
-    switch (preset) {
-      case 'today':
-        break;
-
-      case 'yesterday':
-        startDate.setDate(startDate.getDate() - 1);
-        endDate.setDate(endDate.getDate() - 1);
-        break;
-
-      case 'week':
-        startDate.setDate(startDate.getDate() - 6);
-        break;
-
-      case 'month':
-        startDate.setDate(startDate.getDate() - 29);
-        break;
-
-      case 'year':
-        startDate.setMonth(0, 1);
-        break;
-    }
-
     setQueryParams({
-      fyear: startDate.getFullYear(),
-      fmonth: startDate.getMonth() + 1,
-      fday: startDate.getDate(),
-      tyear: endDate.getFullYear(),
-      tmonth: endDate.getMonth() + 1,
-      tday: endDate.getDate(),
+      range: null,
+      fyear: from.getFullYear(),
+      fmonth: from.getMonth() + 1,
+      fday: from.getDate(),
+      tyear: to.getFullYear(),
+      tmonth: to.getMonth() + 1,
+      tday: to.getDate(),
+      contestid: contest === '' ? null : Number(contest),
     });
   };
 
-  const handleContestIdChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setQueryParams({
-      contestid: e.target.value === '' ? null : Number(e.target.value),
-    });
+  const resetFilters = () => {
+    const { from, to } = presetRange('today');
+    setDraftFrom(from);
+    setDraftTo(to);
+    setDraftContestId('');
+    applyFilters(from, to, '');
   };
 
   const columns: Column<UsersProtocolForTable>[] = useMemo(
@@ -247,112 +282,140 @@ function ProtocolClientPage() {
     id: sub.userName,
   }));
 
+  const open = (sub: UsersProtocolForTable) =>
+    router.push(
+      `/protocol/${encodeURIComponent(sub.handle)}?` +
+        `fDay=${debouncedFDay}&fMonth=${debouncedFMonth}&fYear=${debouncedFYear}` +
+        `&tDay=${debouncedTDay}&tMonth=${debouncedTMonth}&tYear=${debouncedTYear}`,
+    );
+
   return (
-    <>
-      <h1 className="text-3xl w-full text-center font-bold my-5">
-        {t('protocol:protocolTableTitle')}
-      </h1>
-
-      <div className="mb-3 text-center">
-        <Link href={`/results?${searchParams.toString()}`} className="text-blue-600 underline">
-          Таблицы результатов за выбранные даты
-        </Link>
+    <div className="flex flex-col md:flex-row gap-8 items-start mt-6">
+      <div className={filterShellClassName}>
+        <aside className={sidebarStyles.sidebar}>
+          <div className={sidebarStyles.scrollArea}>
+            <div className={sidebarStyles.section}>
+              <div className={sidebarStyles.title}>
+                {t('protocol:filtersTitle')}
+              </div>
+              <div className={sidebarStyles.toggleList}>
+                {datePresets.map((preset) => {
+                  const range = presetRange(preset);
+                  const active =
+                    sameDay(range.from, draftFrom) &&
+                    sameDay(range.to, draftTo);
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      className={sidebarStyles.toggleBtn}
+                      aria-pressed={active}
+                      onClick={() => {
+                        setDraftFrom(range.from);
+                        setDraftTo(range.to);
+                      }}
+                    >
+                      {t(`protocol:quickRanges.${preset}`)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className={sidebarStyles.section}>
+              <label htmlFor="fromDate" className={sidebarStyles.title}>
+                {t('protocol:filters.fromDate')}
+              </label>
+              <DatePicker
+                id="fromDate"
+                selected={draftFrom}
+                onChange={(date: Date | null) => date && setDraftFrom(date)}
+                dateFormat="dd.MM.yyyy"
+                wrapperClassName="w-full"
+                className={sidebarStyles.inputText}
+              />
+            </div>
+            <div className={sidebarStyles.section}>
+              <label htmlFor="toDate" className={sidebarStyles.title}>
+                {t('protocol:filters.toDate')}
+              </label>
+              <DatePicker
+                id="toDate"
+                selected={draftTo}
+                onChange={(date: Date | null) => date && setDraftTo(date)}
+                dateFormat="dd.MM.yyyy"
+                wrapperClassName="w-full"
+                className={sidebarStyles.inputText}
+              />
+            </div>
+            <div className={sidebarStyles.section}>
+              <label htmlFor="setContestId" className={sidebarStyles.title}>
+                {t('protocol:filters.setContestId')}
+              </label>
+              <input
+                id="setContestId"
+                type="number"
+                min={0}
+                value={draftContestId}
+                onChange={(e) => setDraftContestId(e.target.value)}
+                className={sidebarStyles.inputText}
+              />
+            </div>
+          </div>
+          <div className={sidebarStyles.applyWrapper}>
+            <button
+              type="button"
+              className={sidebarStyles.applyBtn}
+              onClick={() => applyFilters(draftFrom, draftTo, draftContestId)}
+            >
+              {t('problem:filters.apply')}
+            </button>
+            <button
+              type="button"
+              className={sidebarStyles.resetBtn}
+              onClick={resetFilters}
+            >
+              {t('problem:filters.reset')}
+            </button>
+          </div>
+        </aside>
+        <button
+          type="button"
+          className="filterSidebarToggle"
+          aria-label={
+            isFiltersCollapsed
+              ? t('common:showFilters')
+              : t('common:hideFilters')
+          }
+          aria-expanded={!isFiltersCollapsed}
+          onClick={() => setIsFiltersCollapsed(!isFiltersCollapsed)}
+        >
+          <span aria-hidden="true">{isFiltersCollapsed ? '›' : '‹'}</span>
+        </button>
       </div>
 
-      <div className="m-auto rounded-md h-fit px-4 py-2 w-fit bg-background-shade">
-                <div className="text-center">{t('protocol:filtersTitle')}</div>
+      <div className="flex-1 w-full min-w-0">
+        <h1 className="text-3xl w-full text-center font-bold mb-6">
+          {t('protocol:protocolTableTitle')}
+        </h1>
 
-        <div className="flex flex-wrap justify-center gap-2 mb-3">
-          <button
-            type="button"
-            onClick={() => handleDatePreset('today')}
-            className="px-2 py-1 rounded border hover:bg-background"
+        <div className="mb-3 text-center">
+          <Link
+            href={`/results?${new URLSearchParams({ ...(range ? { range } : { fyear: String(debouncedFYear), fmonth: String(debouncedFMonth), fday: String(debouncedFDay), tyear: String(debouncedTYear), tmonth: String(debouncedTMonth), tday: String(debouncedTDay) }), ...(contestId ? { contestid: String(contestId) } : {}) })}`}
+            className="actionButton"
           >
-            {t('protocol:quickRanges.today')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleDatePreset('yesterday')}
-            className="px-2 py-1 rounded border hover:bg-background"
-          >
-            {t('protocol:quickRanges.yesterday')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleDatePreset('week')}
-            className="px-2 py-1 rounded border hover:bg-background"
-          >
-            {t('protocol:quickRanges.week')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleDatePreset('month')}
-            className="px-2 py-1 rounded border hover:bg-background"
-          >
-            {t('protocol:quickRanges.month')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleDatePreset('year')}
-            className="px-2 py-1 rounded border hover:bg-background"
-          >
-            {t('protocol:quickRanges.year')}
-          </button>
+            {t('protocol:resultsLink')}
+          </Link>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor="fromDate" className="mr-2">
-            {t('protocol:filters.fromDate')}
-          </label>
-          <DatePicker
-            id="fromDate"
-            selected={fromDate}
-            onChange={handleFromDateChange}
-            dateFormat="dd.MM.yyyy"
-            className="border-[1.5px] w-[150px] border-solid border-black rounded-[6px] px-2 py-1 bg-[--background] mr-4"
-          />
-          <label htmlFor="toDate" className="mr-2">
-            {t('protocol:filters.toDate')}
-          </label>
-          <DatePicker
-            id="toDate"
-            selected={toDate}
-            onChange={handleToDateChange}
-            dateFormat="dd.MM.yyyy"
-            className="border-[1.5px] w-[150px] border-solid border-black rounded-[6px] px-2 py-1 bg-[--background] mr-4"
-          />
-          <label htmlFor="setContestId" className="mr-2">
-            {t('protocol:filters.setContestId')}
-          </label>
-          <input
-            id="setContestId"
-            type="number"
-            min={0}
-            value={contestId ?? ''}
-            onChange={handleContestIdChange}
-            className="border-[1.5px] w-[150px] border-solid border-black rounded-[6px] px-2 py-1 bg-[--background]"
-          />
-        </div>
+        <Table
+          columns={columns}
+          data={tableData}
+          isLoading={isLoading}
+          error={error}
+          onRowClick={open}
+        />
       </div>
-
-      <Table
-        columns={columns}
-        data={tableData}
-        isLoading={isLoading}
-        error={error}
-        onRowClick={(sub) =>
-          window.open(
-            `/etrx2/protocol/${sub.handle}?` +
-              `fDay=${debouncedFDay}&fMonth=${debouncedFMonth}&fYear=${debouncedFYear}` +
-              `&tDay=${debouncedTDay}&tMonth=${debouncedTMonth}&tYear=${debouncedTYear}`,
-          )
-        }
-      />
-    </>
+    </div>
   );
 }
 

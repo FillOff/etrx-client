@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import Styles from './network-table.module.css';
 import PageSelector from './page-selector';
 import GizmoSpinner from './gizmo-spinner';
@@ -23,9 +24,11 @@ export function Table<T extends { id: string | number }>({
   sortField,
   sortOrder,
   onSortChange,
+  cellActions,
   onRowClick,
   rowClassName,
 }: TableProps<T>) {
+  const { t } = useTranslation();
   const tableHeaders = (
     <thead>
       <tr>
@@ -42,7 +45,20 @@ export function Table<T extends { id: string | number }>({
               onClick={() => sortable && onSortChange?.(column.accessor)}
               title={column.headerHint}
             >
-              {column.header}
+              {column.onHeaderClick ? (
+                <button
+                  type="button"
+                  className={Styles.th_button}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    column.onHeaderClick?.();
+                  }}
+                >
+                  {column.header}
+                </button>
+              ) : (
+                column.header
+              )}
             </th>
           );
         })}
@@ -56,18 +72,40 @@ export function Table<T extends { id: string | number }>({
         <tr
           key={item.id}
           className={[
+            Styles.row,
             onRowClick ? Styles.tr_link : '',
             rowClassName?.(item) || '',
           ].join(' ')}
-          onClick={() => onRowClick?.(item)}
+          onClick={
+            onRowClick
+              ? () => {
+                  if (window.getSelection()?.toString()) return;
+                  onRowClick(item);
+                }
+              : undefined
+          }
         >
-          {columns.map((column) => (
-            <td key={String(column.key)} className={Styles.cell}>
-              {column.render
-                ? column.render(item)
-                : (item[column.accessor] as React.ReactNode)}
-            </td>
-          ))}
+          {columns.map((column) => {
+            const action = column.onCellClick ?? cellActions?.[column.key];
+            return (
+              <td
+                key={String(column.key)}
+                className={`${Styles.cell} ${action ? Styles.cell_link : ''}`}
+                onClick={
+                  action
+                    ? () => {
+                        if (window.getSelection()?.toString()) return;
+                        action(item);
+                      }
+                    : undefined
+                }
+              >
+                {column.render
+                  ? column.render(item)
+                  : (item[column.accessor] as React.ReactNode)}
+              </td>
+            );
+          })}
         </tr>
       ))}
     </tbody>
@@ -77,15 +115,13 @@ export function Table<T extends { id: string | number }>({
     if (error) {
       return (
         <div className="text-center py-10 text-red-500">
-          Ошибка: {error.message}
+          {t('common:errorPrefix')}: {error.message}
         </div>
       );
     }
 
     if (data.length === 0) {
-      return (
-        <div className="text-center py-10">Нет данных для отображения</div>
-      );
+      return <div className="text-center py-10">{t('common:noData')}</div>;
     }
 
     return (

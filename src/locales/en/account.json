@@ -1,0 +1,106 @@
+{
+  "profile": "Profile",
+  "profileOf": "Profile: {{name}}",
+  "sections": {
+    "label": "Profile sections",
+    "info": "Information",
+    "interface": "Interface",
+    "accounts": "Accounts",
+    "password": "Password",
+    "sessions": "Sign-in sessions",
+    "roles": "Roles"
+  },
+  "info": {
+    "email": "Email:",
+    "handle": "Codeforces handle:",
+    "notLinked": "not linked",
+    "guest": "You are not signed in. Sign in to link Codeforces and keep settings on all devices. Language and theme will be saved in this browser.",
+    "login": "Sign in"
+  },
+  "interface": {
+    "language": "Language:",
+    "theme": "Theme:",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "saved": "Settings saved."
+  },
+  "accounts": {
+    "notice": "Enter your Codeforces handle: problem progress, deferred marks and saved filters do not work without it.",
+    "handle": "Codeforces handle:",
+    "handleHint": "Latin letters, digits, “_”, “-” and “.”. Leave empty to unlink.",
+    "email": "Email:",
+    "save": "Save",
+    "saving": "Saving…",
+    "confirmUnlink": "Unlink the Codeforces handle? Problem progress and deferred problems will be reset.",
+    "confirmChange": "Changing the handle resets problem progress and deferred problems. Continue?",
+    "unlinked": "Handle unlinked.",
+    "linked": "Handle {{handle}} linked.",
+    "emailSaved": "Email saved.",
+    "noChanges": "No changes."
+  },
+  "password": {
+    "current": "Current password:",
+    "currentPlaceholder": "if a password is already set",
+    "new": "New password:",
+    "repeat": "Repeat password:",
+    "hint": "{{min}} to {{max}} characters, an uppercase and a lowercase Latin letter and a digit.",
+    "change": "Change password",
+    "mismatch": "Passwords do not match.",
+    "changed": "Password changed. Other sessions were ended."
+  },
+  "sessions": {
+    "loading": "Loading…",
+    "unknownDevice": "Unknown device",
+    "current": "this device",
+    "signedIn": "signed in {{date}}",
+    "logout": "Sign out",
+    "logoutHere": "Sign out on this device",
+    "logoutAll": "Sign out on all devices",
+    "ended": "Session ended."
+  },
+  "roles": {
+    "user": "User:",
+    "role": "Role:",
+    "loading": "Loading…",
+    "chooseEmail": "Choose an email",
+    "adminSuffix": " (administrator)",
+    "admin": "Administrator",
+    "plainUser": "User",
+    "save": "Save",
+    "changed": "{{email}} is now {{role}}.",
+    "adminLower": "an administrator",
+    "userLower": "a user"
+  },
+  "login": {
+    "titleLogin": "Sign in to ETRX",
+    "titleRegister": "Sign up for ETRX",
+    "titleDl": "Sign in with DL",
+    "tabLogin": "Sign in",
+    "tabRegister": "Sign up",
+    "tabDl": "With DL",
+    "email": "Email",
+    "password": "Password",
+    "repeat": "Repeat password",
+    "dlRedirect": "Redirecting to DL to sign in…",
+    "dlRetry": "Could not sign in with DL. Please try again.",
+    "wait": "Please wait…",
+    "register": "Sign up",
+    "loginDl": "Sign in with DL",
+    "login": "Sign in",
+    "continue": "Continue without signing in",
+    "close": "Close",
+    "flushFailed": "Could not save filters. Check your connection and sign out again."
+  },
+  "nav": {
+    "main": "Home",
+    "contests": "Contests",
+    "viewAll": "View all",
+    "add": "Add",
+    "users": "Users",
+    "viewAllUsers": "View all",
+    "about": "About",
+    "logout": "Sign out",
+    "login": "Sign in"
+  }
+}

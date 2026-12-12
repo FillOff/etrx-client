@@ -10,7 +10,6 @@ import {
   useRef,
 } from 'react';
 import {
-  changePassword,
   getSession,
   guest,
   login,
@@ -22,23 +21,16 @@ import {
   Session,
   subscribeToSession,
   getCurrentSession,
-  linkCodeforces,
   loadSettings,
-  suggestedHandle,
-  unlinkCodeforces,
-  updateEmail,
-  updateUserRole,
 } from '../services/auth';
 import { flushProblemPreferences } from '../services/problem-preferences';
 import { flushLadderPreferences } from '../services/ladder-preferences';
-import { syncProgress } from '../services/problems';
 import i18next, { changeLanguage } from '../../i18n/client';
+import { applyTheme } from '../services/ui-settings';
+import { useRouter } from 'next/navigation';
+import { useTranslation } from 'react-i18next';
 import styles from './auth.module.css';
-import {
-  authLimits,
-  handlePattern,
-  passwordPattern,
-} from '../constants/auth-limits';
+import { authLimits, passwordPattern } from '../constants/auth-limits';
 
 const dlLoginUrl = process.env.NEXT_PUBLIC_DL_LOGIN_URL || 'https://dl.gsu.by/';
 const dlReturnParam = process.env.NEXT_PUBLIC_DL_RETURN_PARAM || '';
@@ -75,6 +67,7 @@ interface AuthContextValue extends Session {
   openLogin: () => void;
   openAccount: () => void;
   logout: () => Promise<void>;
+  logoutEverywhere: () => Promise<void>;
 }
 const AuthContext = createContext<AuthContextValue>({
   ...guest,
@@ -82,12 +75,11 @@ const AuthContext = createContext<AuthContextValue>({
   openLogin: () => {},
   openAccount: () => {},
   logout: async () => {},
+  logoutEverywhere: async () => {},
 });
 export const useAuth = () => useContext(AuthContext);
 
 type LoginMode = 'login' | 'register' | 'dl';
-
-const passwordHint = `От ${authLimits.minPasswordLength} до ${authLimits.maxPasswordLength} символов, заглавная и строчная латинские буквы и цифра.`;
 
 function takeDlSessionFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
@@ -104,10 +96,15 @@ export default function AuthProvider({
 }: {
   children: React.ReactNode;
 }) {
+  const { t } = useTranslation('account');
+  const passwordHint = t('password.hint', {
+    min: authLimits.minPasswordLength,
+    max: authLimits.maxPasswordLength,
+  });
   const [session, setSession] = useState<Session>(guest);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
+  const router = useRouter();
   const [mode, setMode] = useState<LoginMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -129,7 +126,7 @@ export default function AuthProvider({
     setMode('login');
     setOpen(true);
   }, [reset]);
-  const openAccount = useCallback(() => setAccountOpen(true), []);
+  const openAccount = useCallback(() => router.push('/profile'), [router]);
 
   useEffect(
     () =>
@@ -208,17 +205,13 @@ export default function AuthProvider({
       .then((value) => {
         if (value?.language && value.language !== i18next.language)
           changeLanguage(value.language);
+        if (value?.theme) applyTheme(value.theme);
       })
       .catch(() => {});
   }, [session.userId]);
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open, mode]);
-
-  const flushFilters = async (handle: string | null) => {
-    await flushProblemPreferences(handle);
-    await flushLadderPreferences(handle);
-  };
 
   const runLogout = async (everywhere: boolean) => {
     if (inFlight.current) return;
@@ -228,14 +221,11 @@ export default function AuthProvider({
       try {
         await flushFilters(session.handle);
       } catch {
-        setLogoutError(
-          'Не удалось сохранить фильтры. Проверьте соединение и повторите выход.',
-        );
+        setLogoutError(t('login.flushFailed'));
         return;
       }
       await (everywhere ? logoutEverywhere() : logoutRequest());
       setSession(guest);
-      setAccountOpen(false);
       reset();
     } catch (err) {
       setLogoutError((err as Error).message);
@@ -244,9 +234,9 @@ export default function AuthProvider({
     }
   };
   const logout = () => runLogout(false);
+  const logoutAll = () => runLogout(true);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const authenticate = async (selected: LoginMode) => {
     if (inFlight.current) return;
     inFlight.current = true;
     sessionVersion.current++;
@@ -254,7 +244,7 @@ export default function AuthProvider({
     setError('');
     try {
       let value: Session;
-      if (mode === 'dl') {
+      if (selected === 'dl') {
         const dl = await loginWithDlCookie();
         if (!dl) {
           redirectToDl();
@@ -262,15 +252,15 @@ export default function AuthProvider({
         }
         setDlLoginPending(false);
         value = dl;
-      } else if (mode === 'register') {
-        if (password !== repeat) throw new Error('Пароли не совпадают.');
+      } else if (selected === 'register') {
+        if (password !== repeat) throw new Error(t('password.mismatch'));
         value = await register(email.trim(), password);
       } else value = await login(email.trim(), password);
       setSession(value);
       reset();
       setOpen(false);
       await loadSettings().catch(() => null);
-      if (!getCurrentSession().handle) setAccountOpen(true);
+      if (!getCurrentSession().handle) openAccount();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -279,14 +269,27 @@ export default function AuthProvider({
     }
   };
 
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void authenticate(mode);
+  };
+
   const switchMode = (next: LoginMode) => {
     reset();
     setMode(next);
+    if (next === 'dl') void authenticate('dl');
   };
 
   return (
     <AuthContext.Provider
-      value={{ ...session, loading, openLogin, openAccount, logout }}
+      value={{
+        ...session,
+        loading,
+        openLogin,
+        openAccount,
+        logout,
+        logoutEverywhere: logoutAll,
+      }}
     >
       {children}
       {logoutError && (
@@ -299,18 +302,10 @@ export default function AuthProvider({
           >
             <p id="logout-error">{logoutError}</p>
             <button type="button" onClick={() => setLogoutError('')}>
-              Закрыть
+              {t('login.close')}
             </button>
           </section>
         </div>
-      )}
-      {accountOpen && session.authenticated && (
-        <AccountDialog
-          session={session}
-          onClose={() => setAccountOpen(false)}
-          onLogoutEverywhere={() => void runLogout(true)}
-          flushFilters={flushFilters}
-        />
       )}
       {open && (
         <div className={styles.overlay}>
@@ -322,17 +317,17 @@ export default function AuthProvider({
           >
             <h2 id="auth-title">
               {mode === 'register'
-                ? 'Регистрация в ETRX'
+                ? t('login.titleRegister')
                 : mode === 'dl'
-                  ? 'Вход через DL'
-                  : 'Вход в ETRX'}
+                  ? t('login.titleDl')
+                  : t('login.titleLogin')}
             </h2>
             <div className={styles.tabs} role="tablist">
               {(
                 [
-                  ['login', 'Вход'],
-                  ['register', 'Регистрация'],
-                  ['dl', 'Через DL'],
+                  ['login', t('login.tabLogin')],
+                  ['register', t('login.tabRegister')],
+                  ['dl', t('login.tabDl')],
                 ] as const
               ).map(([value, label]) => (
                 <button
@@ -365,7 +360,7 @@ export default function AuthProvider({
                     />
                   </label>
                   <label>
-                    Пароль
+                    {t('login.password')}
                     <input
                       type="password"
                       required
@@ -390,7 +385,7 @@ export default function AuthProvider({
                   {mode === 'register' && (
                     <>
                       <label>
-                        Повторите пароль
+                        {t('login.repeat')}
                         <input
                           type="password"
                           required
@@ -407,15 +402,7 @@ export default function AuthProvider({
                 </>
               ) : (
                 <>
-                  <p>
-                    Нажмите «Войти через DL». Если вы ещё не вошли в DL,
-                    откроется страница входа DL. После входа вернитесь на ETRX,
-                    и вход завершится автоматически.
-                  </p>
-                  <p>
-                    Если у вас уже есть аккаунт ETRX с тем же email, вход
-                    привяжется к нему.
-                  </p>
+                  <p>{busy ? t('login.dlRedirect') : t('login.dlRetry')}</p>
                 </>
               )}
               {error && (
@@ -425,12 +412,12 @@ export default function AuthProvider({
               )}
               <button type="submit" disabled={busy || loading}>
                 {busy
-                  ? 'Подождите…'
+                  ? t('login.wait')
                   : mode === 'register'
-                    ? 'Зарегистрироваться'
+                    ? t('login.register')
                     : mode === 'dl'
-                      ? 'Войти через DL'
-                      : 'Войти'}
+                      ? t('login.loginDl')
+                      : t('login.login')}
               </button>
               <button
                 type="button"
@@ -440,7 +427,7 @@ export default function AuthProvider({
                   setOpen(false);
                 }}
               >
-                Продолжить без входа
+                {t('login.continue')}
               </button>
             </form>
           </section>
@@ -450,255 +437,7 @@ export default function AuthProvider({
   );
 }
 
-function AccountDialog({
-  session,
-  onClose,
-  onLogoutEverywhere,
-  flushFilters,
-}: {
-  session: Session;
-  onClose: () => void;
-  onLogoutEverywhere: () => void;
-  flushFilters: (handle: string | null) => Promise<void>;
-}) {
-  const [handle, setHandle] = useState(
-    session.handle ??
-      (session.userId ? suggestedHandle(session.userId) : null) ??
-      '',
-  );
-  const [email, setEmail] = useState(session.email ?? '');
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [repeat, setRepeat] = useState('');
-  const [roleUserId, setRoleUserId] = useState('');
-  const [role, setRole] = useState<'User' | 'Admin'>('Admin');
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const run = async (action: () => Promise<string>) => {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      setMessage(await action());
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const saveHandle = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => {
-      const next = handle.trim();
-      if (next === session.handle) return 'Хэндл уже привязан.';
-      if (
-        session.handle &&
-        !window.confirm(
-          'При смене хэндла прогресс по задачам и отложенные задачи будут сброшены. Продолжить?',
-        )
-      )
-        return '';
-      await flushFilters(session.handle).catch(() => {});
-      const linked = await linkCodeforces(next);
-      setHandle(linked);
-      await syncProgress().catch(() => null);
-      return `Хэндл ${linked} привязан.`;
-    });
-  };
-  const removeHandle = () => {
-    if (
-      !window.confirm(
-        'Отвязать хэндл Codeforces? Прогресс по задачам и отложенные задачи будут сброшены.',
-      )
-    )
-      return;
-    void run(async () => {
-      await flushFilters(session.handle).catch(() => {});
-      await unlinkCodeforces();
-      setHandle('');
-      return 'Хэндл отвязан.';
-    });
-  };
-  const saveEmail = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => {
-      await updateEmail(email);
-      return 'Email сохранён.';
-    });
-  };
-  const savePassword = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => {
-      if (newPassword !== repeat) throw new Error('Пароли не совпадают.');
-      await changePassword(currentPassword || null, newPassword);
-      setCurrentPassword('');
-      setNewPassword('');
-      setRepeat('');
-      return 'Пароль изменён. Остальные сессии завершены.';
-    });
-  };
-  const saveRole = (event: FormEvent) => {
-    event.preventDefault();
-    void run(async () => {
-      const user = await updateUserRole(roleUserId.trim(), role);
-      return `Роль пользователя ${user?.email ?? user?.username ?? roleUserId} теперь ${user?.role ?? role}.`;
-    });
-  };
-
-  return (
-    <div className={styles.overlay}>
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="account-title"
-        className={styles.dialog}
-      >
-        <h2 id="account-title">Аккаунт</h2>
-        {!session.handle && (
-          <p className={styles.notice}>
-            Укажите хэндл Codeforces: без него не работают прогресс по задачам,
-            отметки «отложено» и сохранение фильтров.
-          </p>
-        )}
-        <form onSubmit={saveHandle}>
-          <label>
-            Хэндл Codeforces
-            <input
-              value={handle}
-              onChange={(e) => setHandle(e.target.value)}
-              required
-              maxLength={authLimits.maxHandleLength}
-              pattern={handlePattern}
-              title="Латинские буквы, цифры, «_», «-» и «.»"
-              autoComplete="nickname"
-              disabled={busy}
-            />
-          </label>
-          <button type="submit" disabled={busy}>
-            {session.handle ? 'Сменить хэндл' : 'Привязать хэндл'}
-          </button>
-          {session.handle && (
-            <button type="button" disabled={busy} onClick={removeHandle}>
-              Отвязать хэндл
-            </button>
-          )}
-        </form>
-
-        <h3 className={styles.subtitle}>Email</h3>
-        <form onSubmit={saveEmail}>
-          <label>
-            Email
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              maxLength={authLimits.maxEmailLength}
-              autoComplete="email"
-              disabled={busy}
-            />
-          </label>
-          <button type="submit" disabled={busy}>
-            Сохранить email
-          </button>
-        </form>
-
-        <h3 className={styles.subtitle}>Пароль</h3>
-        <form onSubmit={savePassword}>
-          <label>
-            Текущий пароль (если пароль уже задан)
-            <input
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              maxLength={authLimits.maxPasswordLength}
-              autoComplete="current-password"
-              disabled={busy}
-            />
-          </label>
-          <label>
-            Новый пароль
-            <input
-              type="password"
-              required
-              minLength={authLimits.minPasswordLength}
-              maxLength={authLimits.maxPasswordLength}
-              pattern={passwordPattern}
-              title={passwordHint}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              autoComplete="new-password"
-              disabled={busy}
-            />
-          </label>
-          <label>
-            Повторите новый пароль
-            <input
-              type="password"
-              required
-              maxLength={authLimits.maxPasswordLength}
-              value={repeat}
-              onChange={(e) => setRepeat(e.target.value)}
-              autoComplete="new-password"
-              disabled={busy}
-            />
-          </label>
-          <p>{passwordHint}</p>
-          <button type="submit" disabled={busy}>
-            Сменить пароль
-          </button>
-        </form>
-
-        {session.isAdmin && (
-          <>
-            <h3 className={styles.subtitle}>Роль пользователя</h3>
-            <form onSubmit={saveRole}>
-              <label>
-                ID пользователя (GUID)
-                <input
-                  value={roleUserId}
-                  onChange={(e) => setRoleUserId(e.target.value)}
-                  required
-                  pattern="[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}"
-                  autoComplete="off"
-                  disabled={busy}
-                />
-              </label>
-              <label>
-                Роль
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as 'User' | 'Admin')}
-                  disabled={busy}
-                >
-                  <option value="Admin">Администратор</option>
-                  <option value="User">Пользователь</option>
-                </select>
-              </label>
-              <button type="submit" disabled={busy}>
-                Изменить роль
-              </button>
-            </form>
-          </>
-        )}
-
-        {message && <p className={styles.success}>{message}</p>}
-        {error && (
-          <p role="alert" className={styles.error}>
-            {error}
-          </p>
-        )}
-        <p className={styles.meta}>Ваш ID: {session.userId}</p>
-        <button type="button" disabled={busy} onClick={onLogoutEverywhere}>
-          Выйти на всех устройствах
-        </button>
-        <button type="button" disabled={busy} onClick={onClose}>
-          Закрыть
-        </button>
-      </section>
-    </div>
-  );
+export async function flushFilters(handle: string | null) {
+  await flushProblemPreferences(handle);
+  await flushLadderPreferences(handle);
 }

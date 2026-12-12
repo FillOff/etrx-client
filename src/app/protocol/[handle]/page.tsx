@@ -18,7 +18,8 @@ import GizmoSpinner from '@/app/components/gizmo-spinner';
 import { Table } from '@/app/components/Table';
 import { Column } from '@/app/models/TableTypes';
 import { UserProtocol, UserProtocolForTable } from '../../models/Submission';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import BackButton from '@/app/components/back-button';
 import { User } from '@/app/models/User';
 import { getUser } from '@/app/services/users';
 import { unixToFormattedDateTime } from '@/libs/date';
@@ -29,6 +30,7 @@ function ProtocolClientPage() {
   const handle = String(useParams().handle);
 
   const searchParams = useSearchParams();
+  const router = useRouter();
 
   const fromToDate = useMemo(() => {
     return {
@@ -134,22 +136,26 @@ function ProtocolClientPage() {
     id: `${sub.contestId}`,
   }));
 
+  const open = (sub: UserProtocolForTable) =>
+    router.push(
+      `/protocol/${encodeURIComponent(handle)}/${sub.contestId}?` +
+        `fDay=${fromToDate.fDay}&fMonth=${fromToDate.fMonth}&fYear=${fromToDate.fYear}` +
+        `&tDay=${fromToDate.tDay}&tMonth=${fromToDate.tMonth}&tYear=${fromToDate.tYear}`,
+    );
+
   return (
     <>
-      <h1 className="text-3xl w-full text-center font-bold mb-5">{`${t('protocol:protocolTableTitle')}: ${user?.lastName} ${user?.firstName}`}</h1>
+      <h1 className="text-3xl w-full text-center font-bold my-5">{`${t('protocol:protocolTableTitle')}: ${user?.lastName} ${user?.firstName}`}</h1>
 
+      <div className="tableToolbar">
+        <BackButton fallback="/protocol" />
+      </div>
       <Table
         columns={columns}
         data={tableData}
         isLoading={isLoading}
         error={error}
-        onRowClick={(sub) =>
-          window.open(
-            `/etrx2/protocol/${handle}/${sub.contestId}?` +
-              `fDay=${fromToDate.fDay}&fMonth=${fromToDate.fMonth}&fYear=${fromToDate.fYear}` +
-              `&tDay=${fromToDate.tDay}&tMonth=${fromToDate.tMonth}&tYear=${fromToDate.tYear}`,
-          )
-        }
+        onRowClick={open}
       />
     </>
   );

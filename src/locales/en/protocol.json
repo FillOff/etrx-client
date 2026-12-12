@@ -26,10 +26,11 @@
     "setContestId": "Contest Id: "
   },
   "quickRanges": {
-  "today": "Today",
-  "yesterday": "Yesterday",
-  "week": "Week",
-  "month": "Month",
-  "year": "Year"
-}
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "week": "Week",
+    "month": "Month",
+    "year": "Year"
+  },
+  "resultsLink": "Results tables for the selected dates"
 }

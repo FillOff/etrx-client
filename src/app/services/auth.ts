@@ -1,4 +1,5 @@
 import { getApiErrorMessage } from './api-errors';
+import { tr } from '@/libs/tr';
 
 export interface Session {
   authenticated: boolean;
@@ -46,6 +47,7 @@ export interface UserSettings {
   language: Language;
   theme: Theme;
   accounts: { source: string; handle: string }[];
+  collapsedFilterPanels?: string[];
 }
 
 export const guest: Session = {
@@ -186,7 +188,12 @@ function rememberTokens(value: AuthTokens): Session {
     !value?.refreshToken ||
     !Number.isFinite(accessExpiresAt)
   )
-    throw new Error('Сервер вернул некорректный токен входа.');
+    throw new Error(
+      tr(
+        'Сервер вернул некорректный токен входа.',
+        'The server returned an invalid sign-in token.',
+      ),
+    );
   tokens = {
     accessToken: value.accessToken,
     refreshToken: value.refreshToken,
@@ -248,12 +255,18 @@ async function responseError(response: Response) {
   const data = await response.json().catch(() => null);
   const fallback =
     response.status === 429
-      ? 'Слишком много попыток. Подождите и повторите.'
+      ? tr(
+          'Слишком много попыток. Подождите и повторите.',
+          'Too many attempts. Please wait and try again.',
+        )
       : response.status === 401
-        ? 'Требуется вход.'
+        ? tr('Требуется вход.', 'Sign-in is required.')
         : response.status === 403
-          ? 'Недостаточно прав.'
-          : `Ошибка запроса: ${response.status}`;
+          ? tr('Недостаточно прав.', 'Insufficient permissions.')
+          : tr(
+              `Ошибка запроса: ${response.status}`,
+              `Request failed: ${response.status}`,
+            );
   return new Error(translateAuthMessage(getApiErrorMessage(data, fallback)));
 }
 
@@ -280,6 +293,7 @@ const authMessages: Record<string, string> = {
 };
 
 function translateAuthMessage(message: string) {
+  if (tr('ru', 'en') === 'en') return message;
   return message
     .split(/(?<=\.)\s+/)
     .map((part) => authMessages[part] ?? part)
@@ -334,20 +348,40 @@ async function sendWithSession(path: string, init: RequestInit) {
   const version = sessionVersion;
   if (tokens && !accessTokenIsFresh(tokens)) await refreshSession();
   if (version !== sessionVersion)
-    throw new Error('Аккаунт изменился. Повторите запрос.');
+    throw new Error(
+      tr(
+        'Аккаунт изменился. Повторите запрос.',
+        'The account changed. Please retry.',
+      ),
+    );
   const usedToken = tokens?.accessToken ?? null;
   const response = await send(path, init, usedToken);
   if (version !== sessionVersion)
-    throw new Error('Аккаунт изменился. Повторите запрос.');
+    throw new Error(
+      tr(
+        'Аккаунт изменился. Повторите запрос.',
+        'The account changed. Please retry.',
+      ),
+    );
   if (response.status !== 401 || !usedToken) return response;
   if (usedToken === tokens?.accessToken && !(await refreshSession()))
     return response;
   if (version !== sessionVersion)
-    throw new Error('Аккаунт изменился. Повторите запрос.');
+    throw new Error(
+      tr(
+        'Аккаунт изменился. Повторите запрос.',
+        'The account changed. Please retry.',
+      ),
+    );
   if (!tokens) return response;
   const retry = await send(path, init, tokens.accessToken);
   if (version !== sessionVersion)
-    throw new Error('Аккаунт изменился. Повторите запрос.');
+    throw new Error(
+      tr(
+        'Аккаунт изменился. Повторите запрос.',
+        'The account changed. Please retry.',
+      ),
+    );
   return retry;
 }
 
@@ -466,9 +500,19 @@ function applyHandle(userId: string, handle: string | null) {
     publishSession({ ...currentSession, handle });
 }
 
+const settingsListeners = new Set<() => void>();
+
+export function subscribeToSettings(listener: () => void) {
+  settingsListeners.add(listener);
+  return () => {
+    settingsListeners.delete(listener);
+  };
+}
+
 function rememberSettings(userId: string, value: UserSettings) {
   settings = value;
   settingsOwner = userId;
+  settingsListeners.forEach((listener) => listener());
   const account = value.accounts?.find(
     (item) => item.source?.toUpperCase() === codeforcesSource,
   );
@@ -506,9 +550,22 @@ export async function saveSettings(language: Language, theme?: Theme) {
     : value;
 }
 
+export async function saveFilterPanel(page: string, collapsed: boolean) {
+  const userId = currentSession.userId;
+  if (!userId) return null;
+  const value = await authJson<UserSettings>(
+    `/api/settings/filter-panels/${encodeURIComponent(page)}`,
+    'PUT',
+    { collapsed },
+  );
+  return value && currentSession.userId === userId
+    ? rememberSettings(userId, value)
+    : value;
+}
+
 export async function linkCodeforces(handle: string) {
   const userId = currentSession.userId;
-  if (!userId) throw new Error('Требуется вход.');
+  if (!userId) throw new Error(tr('Требуется вход.', 'Sign-in is required.'));
   const account = await authJson<{ source: string; handle: string }>(
     '/api/settings/accounts/codeforces',
     'PUT',
@@ -531,7 +588,7 @@ export async function linkCodeforces(handle: string) {
 
 export async function unlinkCodeforces() {
   const userId = currentSession.userId;
-  if (!userId) throw new Error('Требуется вход.');
+  if (!userId) throw new Error(tr('Требуется вход.', 'Sign-in is required.'));
   const response = await apiFetch('/api/settings/accounts/codeforces', {
     method: 'DELETE',
   });
@@ -549,7 +606,7 @@ export async function unlinkCodeforces() {
 
 export async function updateEmail(email: string | null) {
   const userId = currentSession.userId;
-  if (!userId) throw new Error('Требуется вход.');
+  if (!userId) throw new Error(tr('Требуется вход.', 'Sign-in is required.'));
   const user = await authJson<AuthUser>('/api/auth/users', 'PUT', {
     username: readLocal(usernameKey(userId)),
     email: email?.trim() || null,
@@ -575,4 +632,36 @@ export async function updateUserRole(userId: string, role: 'User' | 'Admin') {
     'PUT',
     { role },
   );
+}
+
+export interface AuthSessionInfo {
+  sessionId: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+async function authGet<T>(path: string): Promise<T> {
+  const response = await apiFetch(path);
+  if (!response.ok) throw await responseError(response);
+  return (await response.json()) as T;
+}
+
+export function getAuthSessions() {
+  return authGet<AuthSessionInfo[]>('/api/auth/sessions');
+}
+
+export async function logoutSession(sessionId: string) {
+  const response = await apiFetch(
+    `/api/auth/sessions/${encodeURIComponent(sessionId)}`,
+    { method: 'DELETE' },
+  );
+  if (!response.ok && response.status !== 404)
+    throw await responseError(response);
+}
+
+export function getAuthUsers() {
+  return authGet<AuthUser[]>('/api/auth/users');
 }

@@ -1,5 +1,5 @@
 'use client';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import styles from './filter-sidebar.module.css';
 import { FilterBounds } from '../models/FilterBounds';
 import { useTranslation } from 'react-i18next';
@@ -37,13 +37,66 @@ export const CollapsibleGrid = ({
   collapseLabel: string;
 }) => {
   const [expanded, setExpanded] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [heights, setHeights] = useState<{
+    collapsed: number;
+    full: number;
+  } | null>(null);
   const limit = COLLAPSED_ROWS * columns;
   const collapsible = items.length > limit;
-  const visible = expanded || !collapsible ? items : items.slice(0, limit);
+
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const measure = () => {
+      const full = grid.scrollHeight;
+      const node = grid.children[limit] as HTMLElement | undefined;
+      const boundary =
+        node && getComputedStyle(node).display === 'contents'
+          ? (node.firstElementChild as HTMLElement | null)
+          : node;
+      const collapsed = boundary
+        ? boundary.getBoundingClientRect().top -
+          grid.getBoundingClientRect().top -
+          (parseFloat(getComputedStyle(grid).rowGap) || 0)
+        : full;
+      setHeights((current) =>
+        current && current.full === full && current.collapsed === collapsed
+          ? current
+          : { collapsed, full },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, [items, limit]);
+
+  const maxHeight = !collapsible
+    ? undefined
+    : heights
+      ? expanded
+        ? heights.full
+        : heights.collapsed
+      : undefined;
 
   return (
     <>
-      <div className={className}>{visible.map(renderItem)}</div>
+      <div
+        ref={gridRef}
+        className={`${className} ${styles.collapsible}`}
+        style={maxHeight === undefined ? undefined : { maxHeight }}
+      >
+        {items.map((item, index) =>
+          collapsible && !expanded && index >= limit ? (
+            <div key={item} className={styles.collapsedItem} inert>
+              {renderItem(item)}
+            </div>
+          ) : (
+            renderItem(item)
+          ),
+        )}
+      </div>
       {collapsible && (
         <button
           type="button"
@@ -51,7 +104,12 @@ export const CollapsibleGrid = ({
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
         >
-          <span aria-hidden="true">{expanded ? '▴' : '▾'}</span>{' '}
+          <span
+            aria-hidden="true"
+            className={`${styles.expandArrow} ${expanded ? styles.expandArrowOpen : ''}`}
+          >
+            ▾
+          </span>{' '}
           {expanded ? collapseLabel : `${expandLabel} (${items.length})`}
         </button>
       )}
