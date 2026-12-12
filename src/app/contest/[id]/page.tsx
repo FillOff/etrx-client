@@ -22,15 +22,12 @@ import GizmoSpinner from '@/app/components/gizmo-spinner';
 import { useStopwatch } from '@/hooks/useStopwatch';
 import { Contest } from '@/app/models/Contest';
 
-import { useAuth } from '@/app/components/auth-provider';
-
 const DEFAULT_PARTICIPANT_TYPE = 'CONTESTANT';
 const DEFAULT_SORT_FIELD: keyof RanklistRow = 'points';
 const DEFAULT_SORT_ORDER: SortOrder = 'desc';
 
 function ContestIdClientPage() {
   const { t, i18n } = useTranslation();
-  const { isAdmin } = useAuth();
   const contestId = Number(useParams().id);
   const isClient = useIsClient();
 
@@ -103,9 +100,9 @@ function ContestIdClientPage() {
       try {
         const shouldUpdate =
           !contest.isContestLoaded || participantType !== 'CONTESTANT';
-        if (isAdmin && shouldUpdate && !updatePerformed.current) {
-          await updateRanklistRows(contestId, contest.source);
+        if (shouldUpdate && !updatePerformed.current) {
           updatePerformed.current = true;
+          await updateRanklistRows(contestId, contest.source).catch(() => null);
         }
 
         const args = new GetRanklistRowsArgs(
@@ -137,7 +134,6 @@ function ContestIdClientPage() {
     fetchRanklist();
   }, [
     isClient,
-    isAdmin,
     contest,
     contestId,
     participantType,

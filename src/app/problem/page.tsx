@@ -18,7 +18,9 @@ import { Column, SortOrder } from '@/app/models/TableTypes';
 import { Problem, ProblemForTable } from '@/app/models/Problem';
 import { unixToFormattedDate } from '@/libs/date';
 import { FilterBounds } from '../models/FilterBounds';
-import FilterSidebar from '../components/filter-sidebar';
+import FilterSidebar, {
+  ProgressFilterState,
+} from '../components/filter-sidebar';
 import {
   getFilters,
   getProblems,
@@ -27,6 +29,7 @@ import {
 } from '../services/problems';
 import { useAuth } from '../components/auth-provider';
 import styles from './progress.module.css';
+import sidebarStyles from '../components/filter-sidebar.module.css';
 
 const progressRefreshIntervalMs = 60_000;
 const problemsPerPage = 100;
@@ -37,7 +40,13 @@ const progressStatuses: ProgressStatus[] = ['failed', 'solved', 'deferred'];
 function ProblemClientPage() {
   const { t, i18n } = useTranslation(['problem', 'common', 'contest']);
   const isClient = useIsClient();
-  const { authenticated, handle, loading: authLoading, openLogin } = useAuth();
+  const {
+    authenticated,
+    handle,
+    loading: authLoading,
+    openLogin,
+    openAccount,
+  } = useAuth();
   const owner = authenticated ? handle : null;
   const currentOwner = useRef(owner);
   useEffect(() => {
@@ -47,6 +56,7 @@ function ProblemClientPage() {
   const [syncing, setSyncing] = useState(false);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [progressError, setProgressError] = useState('');
+  const [progressInfo, setProgressInfo] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
   const syncBusy = useRef<string | null>(null);
   const markBusy = useRef(false);
@@ -100,14 +110,14 @@ function ProblemClientPage() {
       indexes: getArray('indexes'),
       ranks: getArray('ranks'),
       divisions: getArray('divisions'),
-      hideSolved: authenticated && searchParams.get('hideSolved') === 'true',
-      statuses: authenticated
+      hideSolved: !!owner && searchParams.get('hideSolved') === 'true',
+      statuses: owner
         ? getArray('statuses').filter((s): s is ProgressStatus =>
             progressStatuses.includes(s as ProgressStatus),
           )
         : [],
     };
-  }, [searchParams, authenticated]);
+  }, [searchParams, owner]);
 
   useEffect(() => {
     if (!isClient) return;
@@ -144,7 +154,16 @@ function ProblemClientPage() {
         setProgressError(
           result.success || !result.message
             ? ''
-            : t('problem:progress.syncFailed'),
+            : t(
+                result.skipped
+                  ? 'problem:progress.syncBusy'
+                  : 'problem:progress.syncFailed',
+              ),
+        );
+        setProgressInfo(
+          result.skipped && result.success && signal === undefined
+            ? t('problem:progress.syncRecent')
+            : '',
         );
         setRevision((v) => v + 1);
       } catch {
@@ -162,6 +181,7 @@ function ProblemClientPage() {
     const controller = new AbortController();
     setProblems([]);
     setProgressError('');
+    setProgressInfo('');
     setLastSync(null);
     setSaving(null);
     setSyncing(false);
@@ -172,12 +192,10 @@ function ProblemClientPage() {
         refreshProgress(controller.signal);
     };
     queueMicrotask(refresh);
-    window.addEventListener('focus', refresh);
     const timer = window.setInterval(refresh, progressRefreshIntervalMs);
     return () => {
       controller.abort();
       window.clearInterval(timer);
-      window.removeEventListener('focus', refresh);
     };
   }, [owner, authLoading, refreshProgress]);
 
@@ -296,7 +314,7 @@ function ProblemClientPage() {
 
   const columns: Column<ProblemForTable>[] = useMemo(
     () => [
-      ...(authenticated
+      ...(owner
         ? [
             {
               key: 'status',
@@ -387,7 +405,7 @@ function ProblemClientPage() {
         isSortable: false,
       },
     ],
-    [t, authenticated, saving, toggleDeferred],
+    [t, owner, saving, toggleDeferred],
   );
 
   if (metadataError) {
@@ -409,6 +427,92 @@ function ProblemClientPage() {
     return <GizmoSpinner />;
   }
 
+  const progressSection = ({
+    statuses,
+    setStatuses,
+    hideSolved,
+    setHideSolved,
+  }: ProgressFilterState) => (
+    <>
+      <div className={sidebarStyles.title}>
+        {t('problem:progress.filterLabel')}
+      </div>
+      {owner ? (
+        <>
+          <div
+            className={styles.toolbar}
+            role="group"
+            aria-label={t('problem:progress.filterLabel')}
+          >
+            {progressStatuses.map((status) => (
+              <button
+                type="button"
+                key={status}
+                className={`${styles.button} ${styles[status]}`}
+                aria-pressed={statuses.includes(status)}
+                onClick={() => {
+                  const selected = statuses.includes(status)
+                    ? statuses.filter((s) => s !== status)
+                    : [...statuses, status];
+                  setStatuses(selected);
+                  if (selected.includes('solved')) setHideSolved(false);
+                }}
+              >
+                {t(`problem:progress.only${status}`)}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={styles.button}
+              aria-pressed={hideSolved}
+              onClick={() => {
+                setHideSolved(!hideSolved);
+                if (!hideSolved)
+                  setStatuses(statuses.filter((s) => s !== 'solved'));
+              }}
+            >
+              {t('problem:progress.hideSolved')}
+            </button>
+            <button
+              type="button"
+              className={`${styles.button} ${styles.wide}`}
+              disabled={syncing}
+              onClick={() => refreshProgress()}
+            >
+              {t(`problem:progress.${syncing ? 'syncing' : 'refresh'}`)}
+            </button>
+          </div>
+          {lastSync && (
+            <p className={styles.caption}>
+              {t('problem:progress.updated')}:{' '}
+              {new Date(lastSync).toLocaleString(i18n.language)}
+            </p>
+          )}
+          {progressInfo && !progressError && (
+            <p role="status" className={styles.message}>
+              {progressInfo}
+            </p>
+          )}
+          {progressError && (
+            <p role="alert" className={`${styles.message} ${styles.error}`}>
+              {progressError}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className={styles.message}>
+          <button
+            type="button"
+            className={`${styles.button} ${styles.wide}`}
+            onClick={authenticated ? openAccount : openLogin}
+          >
+            {t(`problem:progress.${authenticated ? 'linkHandle' : 'login'}`)}
+          </button>
+        </p>
+      )}
+    </>
+  );
+
   return (
     <>
       <div className="flex flex-col md:flex-row gap-8 items-start mt-6">
@@ -419,6 +523,7 @@ function ProblemClientPage() {
             totalBounds={totalBounds}
             currentBounds={currentBounds}
             initialFilters={filters}
+            progressSection={progressSection}
             onApply={(res) => {
               setQueryParams({
                 ...res,
@@ -430,6 +535,11 @@ function ProblemClientPage() {
                     ? res.divisions.join(',')
                     : undefined,
                 ranks: res.ranks.length > 0 ? res.ranks.join(',') : undefined,
+                statuses:
+                  owner && res.statuses.length > 0
+                    ? res.statuses.join(',')
+                    : undefined,
+                hideSolved: (owner && res.hideSolved) || undefined,
                 page: 1,
               });
             }}
@@ -451,103 +561,10 @@ function ProblemClientPage() {
           <h1 className="text-3xl w-full text-center font-bold mb-6">
             {t('problem:problemsTableTitle')}
           </h1>
-          {authenticated ? (
-            <>
-              <div
-                className={styles.toolbar}
-                role="group"
-                aria-label={t('problem:progress.filterLabel')}
-              >
-                {progressStatuses.map((status) => (
-                  <button
-                    type="button"
-                    key={status}
-                    className={`${styles.button} ${styles[status]}`}
-                    aria-pressed={filters.statuses.includes(status)}
-                    onClick={() => {
-                      const selected = filters.statuses.includes(status)
-                        ? filters.statuses.filter((s) => s !== status)
-                        : [...filters.statuses, status];
-                      setQueryParams({
-                        statuses: selected.join(',') || undefined,
-                        hideSolved: selected.includes('solved')
-                          ? undefined
-                          : filters.hideSolved || undefined,
-                        page: 1,
-                      });
-                    }}
-                  >
-                    {t(`problem:progress.only${status}`)}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className={styles.button}
-                  aria-pressed={filters.hideSolved}
-                  onClick={() =>
-                    setQueryParams({
-                      hideSolved: !filters.hideSolved || undefined,
-                      statuses:
-                        filters.statuses
-                          .filter((s) => s !== 'solved')
-                          .join(',') || undefined,
-                      page: 1,
-                    })
-                  }
-                >
-                  {t('problem:progress.hideSolved')}
-                </button>
-                {(filters.statuses.length > 0 || filters.hideSolved) && (
-                  <button
-                    type="button"
-                    className={styles.button}
-                    onClick={() =>
-                      setQueryParams({
-                        statuses: undefined,
-                        hideSolved: undefined,
-                        page: 1,
-                      })
-                    }
-                  >
-                    {t('problem:progress.showAll')}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={styles.button}
-                  disabled={syncing}
-                  onClick={() => refreshProgress()}
-                >
-                  {t(`problem:progress.${syncing ? 'syncing' : 'refresh'}`)}
-                </button>
-                {lastSync && (
-                  <span className={styles.caption}>
-                    {t('problem:progress.updated')}:{' '}
-                    {new Date(lastSync).toLocaleString(i18n.language)}
-                  </span>
-                )}
-              </div>
-              {progressError && (
-                <p role="alert" className={`${styles.message} ${styles.error}`}>
-                  {progressError}
-                </p>
-              )}
-            </>
-          ) : (
-            <p className={styles.message}>
-              <button
-                type="button"
-                className={styles.button}
-                onClick={openLogin}
-              >
-                {t('problem:progress.login')}
-              </button>
-            </p>
-          )}
           <Table
             columns={columns}
             rowClassName={(p) =>
-              authenticated ? styles[p.status as ProgressStatus] || '' : ''
+              owner ? styles[p.status as ProgressStatus] || '' : ''
             }
             data={(loadedOwner === owner ? problems : []).map((p) => ({
               ...p,

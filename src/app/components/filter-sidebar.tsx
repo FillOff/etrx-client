@@ -9,7 +9,55 @@ interface SidebarProps {
   currentBounds: FilterBounds;
   initialFilters: any;
   onApply: (data: any) => void;
+  progressSection?: (state: ProgressFilterState) => React.ReactNode;
 }
+
+export interface ProgressFilterState {
+  statuses: string[];
+  setStatuses: (value: string[]) => void;
+  hideSolved: boolean;
+  setHideSolved: (value: boolean) => void;
+}
+
+const COLLAPSED_ROWS = 4;
+
+export const CollapsibleGrid = ({
+  items,
+  columns,
+  className,
+  renderItem,
+  expandLabel,
+  collapseLabel,
+}: {
+  items: string[];
+  columns: number;
+  className: string;
+  renderItem: (item: string) => React.ReactNode;
+  expandLabel: string;
+  collapseLabel: string;
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  const limit = COLLAPSED_ROWS * columns;
+  const collapsible = items.length > limit;
+  const visible = expanded || !collapsible ? items : items.slice(0, limit);
+
+  return (
+    <>
+      <div className={className}>{visible.map(renderItem)}</div>
+      {collapsible && (
+        <button
+          type="button"
+          className={styles.expandBtn}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          <span aria-hidden="true">{expanded ? '▴' : '▾'}</span>{' '}
+          {expanded ? collapseLabel : `${expandLabel} (${items.length})`}
+        </button>
+      )}
+    </>
+  );
+};
 
 const clamp = (
   value: number | undefined,
@@ -80,6 +128,7 @@ export default function FilterSidebar({
   currentBounds,
   initialFilters,
   onApply,
+  progressSection,
 }: SidebarProps) {
   const { t } = useTranslation(['problem']);
 
@@ -91,6 +140,12 @@ export default function FilterSidebar({
     initialFilters.divisions,
   );
   const [ranks, setRanks] = useState<string[]>(initialFilters.ranks);
+  const [statuses, setStatuses] = useState<string[]>(
+    initialFilters.statuses ?? [],
+  );
+  const [hideSolved, setHideSolved] = useState<boolean>(
+    !!initialFilters.hideSolved,
+  );
 
   const [rangeFilters, setRangeFilters] = useState({
     minRating: initialFilters.minRating,
@@ -156,6 +211,8 @@ export default function FilterSidebar({
     setDivisions(initialFilters.divisions);
     setRanks(initialFilters.ranks);
     setIsOnly(initialFilters.isOnly);
+    setStatuses(initialFilters.statuses ?? []);
+    setHideSolved(!!initialFilters.hideSolved);
   }, [initialFilters, totalBounds]);
 
   const handleReset = () => {
@@ -166,6 +223,8 @@ export default function FilterSidebar({
       indexes: [],
       divisions: [],
       ranks: [],
+      statuses: [],
+      hideSolved: false,
       minRating: undefined,
       maxRating: undefined,
       minPoints: undefined,
@@ -238,6 +297,17 @@ export default function FilterSidebar({
           />
         </div>
 
+        {progressSection && (
+          <div className={styles.section}>
+            {progressSection({
+              statuses,
+              setStatuses,
+              hideSolved,
+              setHideSolved,
+            })}
+          </div>
+        )}
+
         <div className={styles.section}>
           <div className={styles.title}>{t('problem:filters:tags')}</div>
           <div className={styles.switcher}>
@@ -254,25 +324,35 @@ export default function FilterSidebar({
               {t('problem:filters:only')}
             </button>
           </div>
-          <div className={styles.tagGrid}>
-            {totalBounds.availableTags.map((tag) =>
-              renderItem(tag, tags, currentBounds.availableTags, setTags),
-            )}
-          </div>
+          <CollapsibleGrid
+            items={totalBounds.availableTags}
+            columns={2}
+            className={styles.tagGrid}
+            renderItem={(tag) =>
+              renderItem(tag, tags, currentBounds.availableTags, setTags)
+            }
+            expandLabel={t('problem:filters:showAll')}
+            collapseLabel={t('problem:filters:collapse')}
+          />
         </div>
 
         <div className={styles.section}>
           <div className={styles.title}>{t('problem:filters:indexes')}</div>
-          <div className={styles.indexGrid}>
-            {totalBounds.availableIndexes.map((idx) =>
+          <CollapsibleGrid
+            items={totalBounds.availableIndexes}
+            columns={4}
+            className={styles.indexGrid}
+            renderItem={(idx) =>
               renderItem(
                 idx,
                 indexes,
                 currentBounds.availableIndexes,
                 setIndexes,
-              ),
-            )}
-          </div>
+              )
+            }
+            expandLabel={t('problem:filters:showAll')}
+            collapseLabel={t('problem:filters:collapse')}
+          />
         </div>
 
         <RangeBlock
@@ -360,6 +440,8 @@ export default function FilterSidebar({
               indexes,
               divisions,
               ranks,
+              statuses,
+              hideSolved,
               ...rangeFilters,
             })
           }

@@ -118,7 +118,9 @@ export function createPreferencesStore(
         signal: controller.signal,
       });
       if (!response.ok) {
-        throw new Error(`Preferences: ${response.status}`);
+        throw Object.assign(new Error(`Preferences: ${response.status}`), {
+          status: response.status,
+        });
       }
       return response.status === 204 ? null : await response.json();
     } finally {
@@ -142,11 +144,20 @@ export function createPreferencesStore(
     pendingWrite = pendingWrite
       .catch(() => {})
       .then(async () => {
-        await preferencesFetch({
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filters, expectedHandle }),
-        });
+        try {
+          await preferencesFetch({
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filters, expectedHandle }),
+          });
+        } catch (error) {
+          const status = (error as { status?: number }).status;
+          if (status !== 403 && status !== 409) throw error;
+          console.warn(
+            'Filters were rejected by the server and dropped.',
+            error,
+          );
+        }
         try {
           if (
             localStorage.getItem(pendingKey(expectedHandle)) ===

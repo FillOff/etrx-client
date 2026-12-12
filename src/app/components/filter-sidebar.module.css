@@ -226,3 +226,19 @@
 .resetBtn:hover {
   background-color: var(--background-shade);
 }
+
+.expandBtn {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px;
+  border: none;
+  background: none;
+  color: var(--foreground-shade);
+  font-size: medium;
+  cursor: pointer;
+}
+
+.expandBtn:hover {
+  color: var(--main);
+}

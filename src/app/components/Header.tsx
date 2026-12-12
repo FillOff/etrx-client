@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { changeLanguage } from '../../i18n/client';
 import Dropdown from './dropdown';
 import { useAuth } from './auth-provider';
+import { saveSettings } from '../services/auth';
 
 export default function Header() {
   const auth = useAuth();
@@ -23,6 +24,8 @@ export default function Header() {
 
   const handleLanguageChange = async (lang: string) => {
     await changeLanguage(lang);
+    if (auth.authenticated && (lang === 'ru' || lang === 'en'))
+      void saveSettings(lang).catch(() => {});
   };
 
   const handleNavigation = useCallback(
@@ -124,10 +127,15 @@ export default function Header() {
             'Проверка входа…'
           ) : auth.authenticated ? (
             <>
-              <span>
-                Вошёл: {auth.handle}
+              <button
+                className="underline"
+                onClick={auth.openAccount}
+                title="Настройки аккаунта"
+              >
+                Вошёл: {auth.handle ?? auth.email ?? 'без хэндла'}
                 {auth.isAdmin ? ' (администратор)' : ''}
-              </span>
+                {auth.handle ? '' : ' · привяжите хэндл Codeforces'}
+              </button>
               <button
                 className="ml-2 underline"
                 onClick={() => void auth.logout()}
