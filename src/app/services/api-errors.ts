@@ -16,7 +16,13 @@ function collectMessages(value: unknown): string[] {
 export function getApiErrorMessage(data: unknown, fallback: string): string {
   if (!data || typeof data !== 'object') return fallback;
   const response = data as Record<string, unknown>;
-  for (const value of [response.message, response.Errors, response.errors]) {
+  for (const value of [
+    response.errors,
+    response.Errors,
+    response.message,
+    response.detail,
+    response.title,
+  ]) {
     const messages = collectMessages(value).filter((message) => message.trim());
     if (messages.length) return messages.join(' ');
   }

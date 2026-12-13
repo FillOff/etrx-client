@@ -1,30 +1,79 @@
 import { getApiErrorMessage } from './api-errors';
+import i18next from 'i18next';
 
 export interface Session {
   authenticated: boolean;
+  userId: string | null;
+  email: string | null;
   handle: string | null;
+  role: string | null;
   isAdmin: boolean;
 }
-interface TokenSession extends Session {
-  accessToken: string;
-  expiresAt: string;
-}
-export interface Lookup {
-  handle: string;
-  hasPassword: boolean;
-  firstName: string | null;
-  lastName: string | null;
-  grade: number | null;
-  requiresActivationCode: boolean;
+
+export interface AuthUser {
+  id: string;
+  username: string | null;
+  email: string | null;
+  role: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
-// Access tokens stay in this browser tab's memory. Only the server can read the refresh cookie.
-let accessToken: string | null = null;
-let expiresAt = 0;
+interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  accessTokenExpiresAt: string;
+  refreshTokenExpiresAt: string;
+}
+
+interface StoredTokens {
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAt: number;
+  refreshExpiresAt: number;
+}
+
+interface JwtPayload {
+  sub?: string;
+  email?: string;
+  role?: string | string[];
+  exp?: number;
+}
+
+export type Language = 'ru' | 'en';
+export type Theme = 'light' | 'dark' | 'system';
+
+export interface UserSettings {
+  language: Language;
+  theme: Theme;
+  accounts: { source: string; handle: string }[];
+  collapsedFilterPanels?: string[];
+}
+
+export const guest: Session = {
+  authenticated: false,
+  userId: null,
+  email: null,
+  handle: null,
+  role: null,
+  isAdmin: false,
+};
+
+const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? '';
+const tokensKey = `etrx.auth.v2:${apiUrl}`;
+const handleKey = (userId: string) =>
+  `etrx.settings.handle.v1:${apiUrl}:${userId.toLowerCase()}`;
+const legacyHandleKey = (userId: string) =>
+  `etrx.auth.handle.v1:${apiUrl}:${userId.toLowerCase()}`;
+const usernameKey = (userId: string) =>
+  `etrx.auth.username.v1:${apiUrl}:${userId.toLowerCase()}`;
+const codeforcesSource = 'CODEFORCES';
+const tokenRefreshBufferMilliseconds = 15 * 1000;
+
+let tokens: StoredTokens | null = null;
+let confirmedHandle: { userId: string; handle: string | null } | null = null;
 let sessionVersion = 0;
 let refreshing: Promise<Session | null> | null = null;
-const guest: Session = { authenticated: false, handle: null, isAdmin: false };
-const tokenRefreshBufferMilliseconds = 15 * 1000;
 let currentSession: Session = guest;
 const sessionListeners = new Set<(session: Session) => void>();
 
@@ -35,71 +84,243 @@ export function subscribeToSession(listener: (session: Session) => void) {
   };
 }
 
+export function getCurrentSession() {
+  return currentSession;
+}
+
 function publishSession(value: Session) {
   const accountChanged =
     currentSession.authenticated !== value.authenticated ||
-    currentSession.handle?.toLowerCase() !== value.handle?.toLowerCase();
+    currentSession.userId !== value.userId;
   if (accountChanged) sessionVersion++;
   const changed =
     accountChanged ||
     currentSession.isAdmin !== value.isAdmin ||
-    currentSession.handle !== value.handle;
+    currentSession.handle !== value.handle ||
+    currentSession.email !== value.email;
   currentSession = value;
   if (changed) sessionListeners.forEach((listener) => listener(value));
   return value;
 }
 
+function decodeJwt(token: string): JwtPayload | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+}
+
+function readLocal(key: string): string | null {
+  try {
+    return localStorage.getItem(key) || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocal(key: string, value: string | null) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {}
+}
+
+export function suggestedHandle(userId: string) {
+  return readLocal(handleKey(userId)) ?? readLocal(legacyHandleKey(userId));
+}
+
+function sessionFromToken(accessToken: string): Session {
+  const payload = decodeJwt(accessToken);
+  if (!payload?.sub) return guest;
+  const roles = Array.isArray(payload.role)
+    ? payload.role
+    : payload.role
+      ? [payload.role]
+      : [];
+  const role = roles[0] ?? null;
+  const handle =
+    confirmedHandle?.userId === payload.sub ? confirmedHandle.handle : null;
+  return {
+    authenticated: true,
+    userId: payload.sub,
+    email: payload.email ?? null,
+    handle: handle || null,
+    role,
+    isAdmin: roles.some((value) => value.toLowerCase() === 'admin'),
+  };
+}
+
+function readStoredTokens(): StoredTokens | null {
+  try {
+    const raw = localStorage.getItem(tokensKey);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as StoredTokens;
+    if (
+      typeof value?.accessToken !== 'string' ||
+      typeof value?.refreshToken !== 'string'
+    )
+      return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredTokens(value: StoredTokens | null) {
+  try {
+    if (value) localStorage.setItem(tokensKey, JSON.stringify(value));
+    else localStorage.removeItem(tokensKey);
+  } catch {}
+}
+
+function rememberTokens(value: AuthTokens): Session {
+  const accessExpiresAt = Date.parse(value.accessTokenExpiresAt);
+  const refreshExpiresAt = Date.parse(value.refreshTokenExpiresAt);
+  if (
+    !value?.accessToken ||
+    !value?.refreshToken ||
+    !Number.isFinite(accessExpiresAt)
+  )
+    throw new Error(i18next.t('errors:invalidToken'));
+  tokens = {
+    accessToken: value.accessToken,
+    refreshToken: value.refreshToken,
+    accessExpiresAt,
+    refreshExpiresAt: Number.isFinite(refreshExpiresAt)
+      ? refreshExpiresAt
+      : Number.MAX_SAFE_INTEGER,
+  };
+  writeStoredTokens(tokens);
+  return publishSession(sessionFromToken(tokens.accessToken));
+}
+
+function forgetTokens() {
+  tokens = null;
+  writeStoredTokens(null);
+  publishSession(guest);
+}
+
+function accessTokenIsFresh(value: StoredTokens | null) {
+  return (
+    !!value &&
+    value.accessExpiresAt > Date.now() + tokenRefreshBufferMilliseconds
+  );
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== tokensKey) return;
+    const stored = readStoredTokens();
+    if (!stored) {
+      if (tokens) {
+        tokens = null;
+        publishSession(guest);
+      }
+      return;
+    }
+    tokens = stored;
+    publishSession(sessionFromToken(stored.accessToken));
+  });
+}
+
 async function withAuthLock<T>(operation: () => Promise<T>): Promise<T> {
-  // Coordinate cookie rotation between tabs on the same frontend origin.
   if (typeof navigator !== 'undefined' && navigator.locks)
     return navigator.locks.request('etrx-auth', operation);
   return operation();
 }
 
-function rememberSession(value: TokenSession): Session {
-  if (!value.accessToken || !Number.isFinite(Date.parse(value.expiresAt)))
-    throw new Error('Сервер вернул некорректный токен входа.');
-  accessToken = value.accessToken;
-  expiresAt = Date.parse(value.expiresAt);
-  return publishSession({
-    authenticated: value.authenticated,
-    handle: value.handle,
-    isAdmin: value.isAdmin,
+function send(path: string, init: RequestInit = {}, token?: string | null) {
+  const headers = new Headers(init.headers);
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  return fetch(`${apiUrl}${path}`, {
+    ...init,
+    headers,
+    cache: 'no-store',
   });
 }
 
-function send(path: string, init: RequestInit = {}, token = accessToken) {
-  const headers = new Headers(init.headers);
-  headers.set('X-ETRX-Request', '1');
-  if (token) headers.set('Authorization', `Bearer ${token}`);
-  return fetch(`${process.env.NEXT_PUBLIC_API_URL}${path}`, {
-    ...init,
-    headers,
-    credentials: 'include',
-    cache: 'no-store',
-  });
+async function responseError(response: Response) {
+  const data = await response.json().catch(() => null);
+  const fallback =
+    response.status === 429
+      ? i18next.t('errors:tooManyAttempts')
+      : response.status === 401
+        ? i18next.t('errors:signInRequired')
+        : response.status === 403
+          ? i18next.t('errors:forbidden')
+          : i18next.t('errors:requestFailed', { status: response.status });
+  return new Error(translateAuthMessage(getApiErrorMessage(data, fallback)));
+}
+
+const backendMessageKeys: Record<string, string> = {
+  'Invalid email or password.': 'invalidCredentials',
+  'User with this email already exists.': 'emailTaken',
+  'External session is invalid or expired.': 'externalSessionInvalid',
+  'External auth service is unavailable.': 'externalUnavailable',
+  'DL cookie login is not configured.': 'dlNotConfigured',
+  'Email is required.': 'emailRequired',
+  'Invalid email format.': 'emailInvalid',
+  'Password is required.': 'passwordRequired',
+  'Password must contain at least one uppercase letter.': 'passwordUppercase',
+  'Password must contain at least one lowercase letter.': 'passwordLowercase',
+  'Password must contain at least one digit.': 'passwordDigit',
+  "Handle may contain only latin letters, digits, '_', '-' and '.'":
+    'handleInvalid',
+  'CODEFORCES account is not linked.': 'codeforcesNotLinked',
+};
+
+function translateAuthMessage(message: string) {
+  return message
+    .split(/(?<=\.)\s+/)
+    .map((part) => {
+      const key = backendMessageKeys[part];
+      return key ? i18next.t(`errors:backend.${key}`) : part;
+    })
+    .join(' ');
 }
 
 async function refreshSession(): Promise<Session | null> {
   if (refreshing) return refreshing;
   const version = sessionVersion;
+  const usedRefreshToken =
+    tokens?.refreshToken ?? readStoredTokens()?.refreshToken;
   const pending = withAuthLock(async () => {
     if (version !== sessionVersion) return null;
-    const response = await send(
-      '/api/auth/tokens/refresh',
-      { method: 'POST' },
-      null,
-    );
+    const stored = readStoredTokens();
+    if (!stored) {
+      if (tokens) forgetTokens();
+      return null;
+    }
+    if (
+      stored.refreshToken !== usedRefreshToken &&
+      accessTokenIsFresh(stored)
+    ) {
+      tokens = stored;
+      return publishSession(sessionFromToken(stored.accessToken));
+    }
+    if (stored.refreshExpiresAt <= Date.now()) {
+      forgetTokens();
+      return null;
+    }
+    const response = await send('/api/auth/tokens', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: stored.refreshToken }),
+    });
     if (version !== sessionVersion) return null;
-    if (response.status === 401) {
-      accessToken = null;
-      expiresAt = 0;
-      publishSession(guest);
+    if (response.status === 401 || response.status === 400) {
+      forgetTokens();
       return null;
     }
     if (!response.ok) throw await responseError(response);
-    const value: TokenSession = await response.json();
-    return version === sessionVersion ? rememberSession(value) : null;
+    return rememberTokens(await response.json());
   });
   refreshing = pending;
   try {
@@ -109,94 +330,304 @@ async function refreshSession(): Promise<Session | null> {
   }
 }
 
-export async function apiFetch(path: string, init: RequestInit = {}) {
-  const mayRefresh = !path.startsWith('/api/auth/');
+async function sendWithSession(path: string, init: RequestInit) {
   const version = sessionVersion;
-  if (
-    mayRefresh &&
-    accessToken &&
-    expiresAt <= Date.now() + tokenRefreshBufferMilliseconds
-  )
-    await refreshSession();
+  if (tokens && !accessTokenIsFresh(tokens)) await refreshSession();
   if (version !== sessionVersion)
-    throw new Error('Аккаунт изменился. Повторите запрос.');
-  const usedToken = accessToken;
+    throw new Error(i18next.t('errors:accountChanged'));
+  const usedToken = tokens?.accessToken ?? null;
   const response = await send(path, init, usedToken);
   if (version !== sessionVersion)
-    throw new Error('Аккаунт изменился. Повторите запрос.');
-  if (response.status !== 401 || !mayRefresh) return response;
-  // Another concurrent request may already have refreshed this tab's token.
-  if (usedToken === accessToken && !(await refreshSession())) return response;
+    throw new Error(i18next.t('errors:accountChanged'));
+  if (response.status !== 401 || !usedToken) return response;
+  if (usedToken === tokens?.accessToken && !(await refreshSession()))
+    return response;
   if (version !== sessionVersion)
-    throw new Error('Аккаунт изменился. Повторите запрос.');
-  if (!accessToken) return response;
-  const retry = await send(path, init);
+    throw new Error(i18next.t('errors:accountChanged'));
+  if (!tokens) return response;
+  const retry = await send(path, init, tokens.accessToken);
   if (version !== sessionVersion)
-    throw new Error('Аккаунт изменился. Повторите запрос.');
+    throw new Error(i18next.t('errors:accountChanged'));
   return retry;
 }
 
-const authRoutes = {
-  getSession: { path: 'session', method: 'GET' },
-  logout: { path: 'session', method: 'DELETE' },
-  lookup: { path: 'user-queries', method: 'POST' },
-  setup: { path: 'credentials', method: 'POST' },
-  login: { path: 'sessions', method: 'POST' },
-} as const;
+const handleBoundPaths = [
+  '/api/problems/progress',
+  '/api/problems/preferences',
+  '/api/ladder/preferences',
+];
 
-async function responseError(response: Response) {
-  const data = await response.json().catch(() => null);
-  return new Error(
-    getApiErrorMessage(
-      data,
-      response.status === 429
-        ? 'Слишком много попыток. Подождите и повторите вход.'
-        : `Ошибка запроса: ${response.status}`,
-    ),
+export async function apiFetch(path: string, init: RequestInit = {}) {
+  const response = await sendWithSession(path, init);
+  if (
+    response.status === 403 &&
+    handleBoundPaths.some((prefix) => path.startsWith(prefix))
+  )
+    void loadSettings().catch(() => {});
+  return response;
+}
+
+export async function getSession(): Promise<Session> {
+  if (accessTokenIsFresh(tokens))
+    return publishSession(sessionFromToken(tokens!.accessToken));
+  const stored = readStoredTokens();
+  if (!stored) {
+    tokens = null;
+    return publishSession(guest);
+  }
+  tokens = stored;
+  if (accessTokenIsFresh(stored))
+    return publishSession(sessionFromToken(stored.accessToken));
+  return (await refreshSession()) ?? guest;
+}
+
+async function issueTokens(path: string, payload: unknown): Promise<Session> {
+  if (refreshing) await refreshing.catch(() => null);
+  sessionVersion++;
+  return withAuthLock(async () => {
+    const response = await send(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw await responseError(response);
+    return rememberTokens(await response.json());
+  });
+}
+
+export function login(email: string, password: string) {
+  return issueTokens('/api/auth/sessions', { email, password });
+}
+
+export function register(email: string, password: string) {
+  return issueTokens('/api/auth/users', { email, password });
+}
+
+export function loginWithDl(sessionId: string) {
+  return issueTokens('/api/auth/sessions/dl', { sessionId });
+}
+
+export async function loginWithDlCookie(): Promise<Session | null> {
+  if (refreshing) await refreshing.catch(() => null);
+  sessionVersion++;
+  return withAuthLock(async () => {
+    const response = await send('/api/auth/sessions/dl/cookie', {
+      method: 'POST',
+    });
+    if (response.status === 401) return null;
+    if (!response.ok) throw await responseError(response);
+    return rememberTokens(await response.json());
+  });
+}
+
+async function endSession(path: string) {
+  if (refreshing) await refreshing.catch(() => null);
+  const response = tokens ? await apiFetch(path, { method: 'DELETE' }) : null;
+  sessionVersion++;
+  forgetTokens();
+  if (response && !response.ok && response.status !== 401)
+    throw await responseError(response);
+}
+
+export function logout() {
+  return endSession('/api/auth/sessions/current');
+}
+
+export function logoutEverywhere() {
+  return endSession('/api/auth/sessions');
+}
+
+async function authJson<T>(
+  path: string,
+  method: string,
+  payload: unknown,
+): Promise<T | null> {
+  const response = await apiFetch(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw await responseError(response);
+  return response.status === 204 ? null : ((await response.json()) as T);
+}
+
+let settings: UserSettings | null = null;
+let settingsOwner: string | null = null;
+let loadingSettings: Promise<UserSettings | null> | null = null;
+
+export function getCachedSettings() {
+  return settingsOwner === currentSession.userId ? settings : null;
+}
+
+function applyHandle(userId: string, handle: string | null) {
+  confirmedHandle = { userId, handle };
+  if (handle) writeLocal(handleKey(userId), handle);
+  if (currentSession.userId === userId)
+    publishSession({ ...currentSession, handle });
+}
+
+const settingsListeners = new Set<() => void>();
+
+export function subscribeToSettings(listener: () => void) {
+  settingsListeners.add(listener);
+  return () => {
+    settingsListeners.delete(listener);
+  };
+}
+
+function rememberSettings(userId: string, value: UserSettings) {
+  settings = value;
+  settingsOwner = userId;
+  settingsListeners.forEach((listener) => listener());
+  const account = value.accounts?.find(
+    (item) => item.source?.toUpperCase() === codeforcesSource,
+  );
+  applyHandle(userId, account?.handle ?? null);
+  return value;
+}
+
+export function loadSettings(): Promise<UserSettings | null> {
+  if (loadingSettings) return loadingSettings;
+  const userId = currentSession.userId;
+  if (!userId) return Promise.resolve(null);
+  const pending = (async () => {
+    const response = await apiFetch('/api/settings');
+    if (!response.ok) throw await responseError(response);
+    const value = (await response.json()) as UserSettings;
+    return currentSession.userId === userId
+      ? rememberSettings(userId, value)
+      : null;
+  })();
+  loadingSettings = pending;
+  return pending.finally(() => {
+    if (loadingSettings === pending) loadingSettings = null;
+  });
+}
+
+export async function saveSettings(language: Language, theme?: Theme) {
+  const userId = currentSession.userId;
+  if (!userId) return null;
+  const value = await authJson<UserSettings>('/api/settings', 'PUT', {
+    language,
+    theme: theme ?? getCachedSettings()?.theme ?? 'system',
+  });
+  return value && currentSession.userId === userId
+    ? rememberSettings(userId, value)
+    : value;
+}
+
+export async function saveFilterPanel(page: string, collapsed: boolean) {
+  const userId = currentSession.userId;
+  if (!userId) return null;
+  const value = await authJson<UserSettings>(
+    `/api/settings/filter-panels/${encodeURIComponent(page)}`,
+    'PUT',
+    { collapsed },
+  );
+  return value && currentSession.userId === userId
+    ? rememberSettings(userId, value)
+    : value;
+}
+
+export async function linkCodeforces(handle: string) {
+  const userId = currentSession.userId;
+  if (!userId) throw new Error(i18next.t('errors:signInRequired'));
+  const account = await authJson<{ source: string; handle: string }>(
+    '/api/settings/accounts/codeforces',
+    'PUT',
+    { handle: handle.trim() },
+  );
+  const linked = account?.handle ?? handle.trim();
+  if (settings && settingsOwner === userId)
+    settings = {
+      ...settings,
+      accounts: [
+        ...settings.accounts.filter(
+          (item) => item.source?.toUpperCase() !== codeforcesSource,
+        ),
+        { source: codeforcesSource, handle: linked },
+      ],
+    };
+  applyHandle(userId, linked);
+  return linked;
+}
+
+export async function unlinkCodeforces() {
+  const userId = currentSession.userId;
+  if (!userId) throw new Error(i18next.t('errors:signInRequired'));
+  const response = await apiFetch('/api/settings/accounts/codeforces', {
+    method: 'DELETE',
+  });
+  if (!response.ok && response.status !== 404)
+    throw await responseError(response);
+  if (settings && settingsOwner === userId)
+    settings = {
+      ...settings,
+      accounts: settings.accounts.filter(
+        (item) => item.source?.toUpperCase() !== codeforcesSource,
+      ),
+    };
+  applyHandle(userId, null);
+}
+
+export async function updateEmail(email: string | null) {
+  const userId = currentSession.userId;
+  if (!userId) throw new Error(i18next.t('errors:signInRequired'));
+  const user = await authJson<AuthUser>('/api/auth/users', 'PUT', {
+    username: readLocal(usernameKey(userId)),
+    email: email?.trim() || null,
+  });
+  if (user?.id) writeLocal(usernameKey(user.id), user.username);
+  if (tokens) await refreshSession().catch(() => null);
+  return user;
+}
+
+export async function changePassword(
+  currentPassword: string | null,
+  newPassword: string,
+) {
+  await authJson('/api/auth/users/password', 'PUT', {
+    currentPassword: currentPassword || null,
+    newPassword,
+  });
+}
+
+export async function updateUserRole(userId: string, role: 'User' | 'Admin') {
+  return authJson<AuthUser>(
+    `/api/auth/users/${encodeURIComponent(userId)}/role`,
+    'PUT',
+    { role },
   );
 }
 
-export async function authRequest<T>(
-  action: keyof typeof authRoutes,
-  payload?: unknown,
-): Promise<T> {
-  const route = authRoutes[action];
-  if (!route) throw new Error(`Unknown authentication action: ${action}`);
-  if (
-    action === 'getSession' &&
-    (!accessToken || expiresAt <= Date.now() + tokenRefreshBufferMilliseconds)
-  )
-    return ((await refreshSession()) ?? guest) as T;
-  const changesSession =
-    action === 'logout' || action === 'login' || action === 'setup';
-  if (changesSession) {
-    // Finish an already started cookie rotation before changing accounts.
-    if (refreshing) await refreshing.catch(() => null);
-    sessionVersion++;
-  }
-  const execute = async (): Promise<T> => {
-    const response = await send(`/api/auth/${route.path}`, {
-      method: route.method,
-      ...(route.method === 'POST'
-        ? {
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          }
-        : {}),
-    });
-    if (!response.ok) throw await responseError(response);
-    if (action === 'logout') {
-      accessToken = null;
-      expiresAt = 0;
-      publishSession(guest);
-      return undefined as T;
-    }
-    const value = await response.json();
-    if (action === 'login' || action === 'setup')
-      return rememberSession(value) as T;
-    if (action === 'getSession' && !value.authenticated)
-      return ((await refreshSession()) ?? guest) as T;
-    return action === 'getSession' ? (publishSession(value) as T) : value;
-  };
-  return changesSession ? withAuthLock(execute) : execute();
+export interface AuthSessionInfo {
+  sessionId: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+async function authGet<T>(path: string): Promise<T> {
+  const response = await apiFetch(path);
+  if (!response.ok) throw await responseError(response);
+  return (await response.json()) as T;
+}
+
+export function getAuthSessions() {
+  return authGet<AuthSessionInfo[]>('/api/auth/sessions');
+}
+
+export async function logoutSession(sessionId: string) {
+  const response = await apiFetch(
+    `/api/auth/sessions/${encodeURIComponent(sessionId)}`,
+    { method: 'DELETE' },
+  );
+  if (!response.ok && response.status !== 404)
+    throw await responseError(response);
+}
+
+export function getAuthUsers() {
+  return authGet<AuthUser[]>('/api/auth/users');
 }

@@ -1,9 +1,12 @@
 .toolbar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
-  align-items: center;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
+}
+.wide {
+  grid-column: 1 / -1;
+  width: 100%;
 }
 .button {
   border: 1px solid #808080;
@@ -51,9 +54,6 @@
 .message {
   font-size: 14px;
   margin-bottom: 10px;
-}
-.error {
-  color: #cf3434;
 }
 .caption {
   font-size: 13px;

@@ -23,7 +23,7 @@ export class GetRanklistRowsArgs {
 
 export async function getRanklistRows(args: GetRanklistRowsArgs) {
   return await apiFetch(
-    `/api/RanklistRows/${args.contestId}?` +
+    `/api/ranklistRows/${args.contestId}?` +
       `${args.sortField != null ? `&sortField=${args.sortField}` : ''}` +
       `${args.sortOrder != null ? `&sortOrder=${args.sortOrder}` : ''}` +
       `${args.participantType != null ? `&participantType=${args.participantType}` : ''}` +
@@ -39,13 +39,10 @@ export async function updateRanklistRows(
   source: string | null = null,
 ) {
   const provider =
-    source?.toLowerCase() === 'ioi' ? 'ioiCodeforces' : 'Codeforces';
+    source?.toLowerCase() === 'ioi' ? 'ioiCodeforces' : 'codeforces';
 
-  return await apiFetch(
-    `/api/${provider}/RanklistRows/${contestId}?`,
-    {
-      redirect: 'error',
-      method: 'POST',
-    },
-  );
+  return await apiFetch(`/api/${provider}/ranklistRows/${contestId}`, {
+    redirect: 'error',
+    method: 'POST',
+  });
 }

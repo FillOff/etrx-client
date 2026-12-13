@@ -6,6 +6,8 @@ export interface Column<T> {
   accessor: keyof T;
   isSortable?: boolean;
   headerHint?: string;
+  onHeaderClick?: () => void;
+  onCellClick?: (item: T) => void;
   render?: (item: T) => React.ReactNode;
 }
 
@@ -25,5 +27,6 @@ export interface TableProps<T> {
   onSortChange?: (newSortField: keyof T) => void;
 
   onRowClick?: (item: T) => void;
+  cellActions?: Partial<Record<string, (item: T) => void>>;
   rowClassName?: (item: T) => string;
 }

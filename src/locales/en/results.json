@@ -14,14 +14,14 @@
   },
   "matrix": {
     "title": "Results by division",
-    "hint": "Select a division to view the breakdown by participation type. Use the arrows to sort columns.",
+    "hint": "Click a division name to open the breakdown by participation type. Click elsewhere in a column header to sort by it.",
     "name": "Name",
     "all": "All",
     "division": "Div {{number}}"
   },
   "types": {
     "title": "Breakdown: {{division}}",
-    "hint": "Select a task count to view the participant’s solved tasks. Use the arrows to sort columns.",
+    "hint": "Click a task count to see the participant’s tasks. Click a column header to sort by it.",
     "contestant": "Contests",
     "virtual": "Virtual contests",
     "outOfCompetition": "Out of competition",
@@ -34,7 +34,8 @@
     "problem": "Problem",
     "contest": "Contest",
     "rating": "Problem rating",
-    "empty": "No solved tasks in this category"
+    "empty": "No solved tasks in this category",
+    "noName": "Problem name was not provided by the API"
   },
   "empty": "No data to display",
   "invalidPeriod": "The start date must not be later than the end date.",

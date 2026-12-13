@@ -2,5 +2,7 @@
   "title": "Tag's priority",
   "saveBtn": "Save",
   "resetBtn": "Reset",
-  "priority": "Priority"
+  "priority": "Priority",
+  "saved": "Tag priority saved.",
+  "saveFailed": "Could not save tag priority."
 }

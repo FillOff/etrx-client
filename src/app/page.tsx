@@ -99,6 +99,9 @@ export default function Page() {
     return <GizmoSpinner />;
   }
 
+  const open = (contest: ContestForTable) =>
+    window.open(`/etrx2/contest/${contest.contestId}`);
+
   return (
     <>
       <h1 className="text-3xl w-full text-center font-bold my-5">
@@ -110,9 +113,10 @@ export default function Page() {
         data={tableData}
         isLoading={isLoading}
         error={error}
-        onRowClick={(contest) =>
-          window.open(`/etrx2/contest/${contest.contestId}`)
-        }
+        cellActions={{
+          contestId: open,
+          name: open,
+        }}
       />
     </>
   );

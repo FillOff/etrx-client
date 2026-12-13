@@ -14,6 +14,9 @@
     "save": "Save",
     "saving": "Saving...",
     "delete": "Delete",
-    "clear": "Clear"
+    "clear": "Clear",
+    "deleteConfirm": "Delete user {{handle}}?",
+    "added": "User {{handle}} added.",
+    "deleted": "User {{handle}} deleted."
   }
 }

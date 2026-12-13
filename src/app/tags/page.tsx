@@ -20,6 +20,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { getTags, UpdateTag, UpdateTags, updateTags } from '../services/tags';
 import GizmoSpinner from '../components/gizmo-spinner';
+import { toast, useErrorToast } from '../components/toast';
 import { useTranslation } from 'react-i18next';
 import { useIsClient } from '@/hooks/useIsClient';
 import { Tag } from '../models/Tag';
@@ -69,6 +70,7 @@ function TagsClientPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [error, setError] = useState<Error | null>(null);
+  useErrorToast(error);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -124,9 +126,10 @@ function TagsClientPage() {
     try {
       const response = await updateTags(payload);
       if (!response.ok) throw new Error('Update failed');
+      toast.success(t('tag:saved'));
       fetchData();
-    } catch (err) {
-      console.error(err);
+    } catch {
+      toast.error(t('tag:saveFailed'));
     } finally {
       setIsSaving(false);
     }

@@ -226,3 +226,80 @@
 .resetBtn:hover {
   background-color: var(--background-shade);
 }
+
+.expandBtn {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px;
+  border: none;
+  background: none;
+  color: var(--foreground-shade);
+  font-size: medium;
+  cursor: pointer;
+}
+
+.expandBtn:hover {
+  color: var(--main);
+}
+
+.toggleList {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  width: 100%;
+}
+
+.toggleBtn {
+  display: block;
+  width: 100%;
+  text-align: center;
+  border: 1px solid var(--background-shade1);
+  background: var(--widget-hidden);
+  border-radius: 4px;
+  padding: 6px 4px;
+  font-size: medium;
+  cursor: pointer;
+  color: var(--foreground);
+  transition: all 0.2s ease;
+}
+
+.toggleBtn:hover {
+  border-color: var(--main);
+}
+
+.toggleBtn[aria-pressed='true'] {
+  background: var(--main);
+  border-color: var(--main);
+  color: var(--main-white);
+  font-weight: bold;
+}
+
+.toggleBtn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.caption {
+  font-size: 13px;
+  opacity: 0.8;
+  margin-top: 6px;
+}
+
+.collapsible {
+  overflow: hidden;
+  transition: max-height 0.35s ease;
+}
+
+.collapsedItem {
+  display: contents;
+}
+
+.expandArrow {
+  display: inline-block;
+  transition: transform 0.3s ease;
+}
+
+.expandArrowOpen {
+  transform: rotate(180deg);
+}

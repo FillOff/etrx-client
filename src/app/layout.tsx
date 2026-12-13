@@ -1,10 +1,11 @@
 import { Suspense, useId } from 'react';
 import { Sidebar } from './components/sidebar';
-import LanguageProvider from './components/language-provider';
+import LanguageGate from './components/language-gate';
 import './globals.css';
 import Header from './components/Header';
 import AuthProvider from './components/auth-provider';
 import GizmoSpinner from './components/gizmo-spinner';
+import { Toaster } from './components/toast';
 
 export default function RootLayout({
   children,
@@ -12,16 +13,24 @@ export default function RootLayout({
   const sidebarId = useId();
 
   return (
-    <html>
+    <html suppressHydrationWarning>
       <title>ETRX</title>
       <body>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('etrx.ui.theme.v1');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}",
+          }}
+        />
         <Suspense fallback={<GizmoSpinner />}>
-          <AuthProvider>
-          <Header />
-          <LanguageProvider />
-          <Sidebar sidebarId={sidebarId} />
-          {children}
-          </AuthProvider>
+          <LanguageGate>
+            <AuthProvider>
+              <Header />
+              <Sidebar sidebarId={sidebarId} />
+              {children}
+              <Toaster />
+            </AuthProvider>
+          </LanguageGate>
         </Suspense>
       </body>
     </html>

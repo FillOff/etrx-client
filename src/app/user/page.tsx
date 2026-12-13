@@ -3,7 +3,8 @@
 import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
 import { useIsClient } from '@/hooks/useIsClient';
-import { useQueryState } from '@/hooks/useQueryState';
+import { usePageFilters } from '@/hooks/usePageFilters';
+import { toast } from '../components/toast';
 import {
   createUser,
   deleteUser,
@@ -24,10 +25,11 @@ function UserClientPage() {
   const { isAdmin, handle: currentHandle } = useAuth();
   const isClient = useIsClient();
 
-  const { searchParams, setQueryParams } = useQueryState({
-    sortField: DEFAULT_SORT_FIELD,
-    sortOrder: DEFAULT_SORT_ORDER,
-  });
+  const {
+    searchParams,
+    setQueryParams,
+    ready: filtersReady,
+  } = usePageFilters('users', ['sortField', 'sortOrder']);
 
   const sortField = useMemo(
     () => (searchParams.get('sortField') as keyof User) || DEFAULT_SORT_FIELD,
@@ -50,7 +52,6 @@ function UserClientPage() {
     city: '',
     grade: '',
   });
-  const [actionError, setActionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fetchData = useCallback(async () => {
@@ -75,10 +76,10 @@ function UserClientPage() {
   }, [sortField, sortOrder, t]);
 
   useEffect(() => {
-    if (isClient) {
+    if (isClient && filtersReady) {
       fetchData();
     }
-  }, [isClient, fetchData]);
+  }, [isClient, filtersReady, fetchData]);
 
   const updateNewUser = (field: keyof User, value: string) => {
     setNewUser((current) => ({ ...current, [field]: value }));
@@ -88,10 +89,10 @@ function UserClientPage() {
     event.preventDefault();
     if (!isAdmin) return;
     setIsSubmitting(true);
-    setActionError(null);
     try {
       const response = await createUser(newUser);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      toast.success(t('user:actions.added', { handle: newUser.handle }));
       setNewUser({
         handle: '',
         firstName: '',
@@ -103,8 +104,8 @@ function UserClientPage() {
       setIsAddMenuOpen(false);
       await fetchData();
     } catch (err) {
-      setActionError(
-        `Не удалось добавить пользователя: ${(err as Error).message}`,
+      toast.error(
+        t('errors:userAddFailed', { message: (err as Error).message }),
       );
     } finally {
       setIsSubmitting(false);
@@ -114,19 +115,19 @@ function UserClientPage() {
   const handleDeleteUser = useCallback(
     async (handle: string) => {
       if (!isAdmin) return;
-      if (!window.confirm(`Удалить пользователя ${handle}?`)) return;
-      setActionError(null);
+      if (!window.confirm(t('user:actions.deleteConfirm', { handle }))) return;
       try {
         const response = await deleteUser(handle);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        toast.success(t('user:actions.deleted', { handle }));
         await fetchData();
       } catch (err) {
-        setActionError(
-          `Не удалось удалить пользователя: ${(err as Error).message}`,
+        toast.error(
+          t('errors:userDeleteFailed', { message: (err as Error).message }),
         );
       }
     },
-    [fetchData, isAdmin],
+    [fetchData, isAdmin, t],
   );
 
   const handleSortChange = (newSortField: keyof UserForTable) => {
@@ -169,20 +170,21 @@ function UserClientPage() {
         header: '',
         accessor: 'handle',
         isSortable: false,
-        render: (user) => user.handle.toLowerCase() === currentHandle?.toLowerCase() ? null : (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              className="rounded border border-red-500 px-2 py-1 text-red-500 hover:bg-red-500 hover:text-white"
-              onClick={(event) => {
-                event.stopPropagation();
-                void handleDeleteUser(user.handle);
-              }}
-            >
-              {t('user:actions.delete')}
-            </button>
-          </div>
-        ),
+        render: (user) =>
+          user.handle.toLowerCase() === currentHandle?.toLowerCase() ? null : (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                className="rounded border border-red-500 px-2 py-1 text-red-500 hover:bg-red-500 hover:text-white"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void handleDeleteUser(user.handle);
+                }}
+              >
+                {t('user:actions.delete')}
+              </button>
+            </div>
+          ),
       },
     ],
     [t, handleDeleteUser, currentHandle],
@@ -197,74 +199,81 @@ function UserClientPage() {
     return <GizmoSpinner />;
   }
 
+  const open = (user: UserForTable) =>
+    window.open(`https://codeforces.com/profile/${user.handle}`);
+
   return (
     <>
       <h1 className="text-3xl w-full text-center font-bold my-5">
         {t('user:usersTableTitle')}
       </h1>
-      {isAdmin && <div className="mb-5 flex flex-col items-center gap-3">
-        <button
-          type="button"
-          className="rounded bg-[var(--main)] px-4 py-2 font-bold text-[var(--main-white)]"
-          onClick={() => {
-            setIsAddMenuOpen((open) => !open);
-            setActionError(null);
-          }}
-          aria-expanded={isAddMenuOpen}
-        >
-          {t('user:actions.add')}
-        </button>
-        {isAddMenuOpen && (
-          <form
-            onSubmit={handleAddUser}
-            className="grid w-full max-w-2xl grid-cols-1 gap-3 rounded-lg border border-[var(--background-shade1)] p-4 sm:grid-cols-2"
+      {isAdmin && (
+        <div className="mb-5 flex flex-col items-center gap-3">
+          <button
+            type="button"
+            className="rounded bg-[var(--main)] px-4 py-2 font-bold text-[var(--main-white)]"
+            onClick={() => {
+              setIsAddMenuOpen((open) => !open);
+            }}
+            aria-expanded={isAddMenuOpen}
           >
-            {(Object.keys(newUser) as Array<keyof User>).map((field) => (
-              <label key={field} className="flex flex-col gap-1">
-                <span>{t(`user:tableHeaders.${field}`)}</span>
-                <input
-                  required
-                  className="rounded border border-[var(--background-shade1)] bg-[var(--background)] px-3 py-2"
-                  value={newUser[field]}
-                  onChange={(event) => updateNewUser(field, event.target.value)}
-                />
-              </label>
-            ))}
-            <div className="flex gap-3 justify-center sm:col-span-2">
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="rounded bg-[var(--main)] px-4 py-2 font-bold text-[var(--main-white)]"
-              >
-                {isSubmitting
-                  ? t('user:actions.saving')
-                  : t('user:actions.save')}
-              </button>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                className="rounded border border-[var(--background-shade1)] px-4 py-2"
-                onClick={() =>
-                  setNewUser({
-                    handle: '',
-                    firstName: '',
-                    lastName: '',
-                    organization: '',
-                    city: '',
-                    grade: '',
-                  })
-                }
-              >
-                {t('user:actions.clear')}
-              </button>
-            </div>
-          </form>
-        )}
-        {actionError && <div className="text-red-500">{actionError}</div>}
-      </div>}
+            {t('user:actions.add')}
+          </button>
+          {isAddMenuOpen && (
+            <form
+              onSubmit={handleAddUser}
+              className="grid w-full max-w-2xl grid-cols-1 gap-3 rounded-lg border border-[var(--background-shade1)] p-4 sm:grid-cols-2"
+            >
+              {(Object.keys(newUser) as Array<keyof User>).map((field) => (
+                <label key={field} className="flex flex-col gap-1">
+                  <span>{t(`user:tableHeaders.${field}`)}</span>
+                  <input
+                    required
+                    className="rounded border border-[var(--background-shade1)] bg-[var(--background)] px-3 py-2"
+                    value={newUser[field]}
+                    onChange={(event) =>
+                      updateNewUser(field, event.target.value)
+                    }
+                  />
+                </label>
+              ))}
+              <div className="flex gap-3 justify-center sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="rounded bg-[var(--main)] px-4 py-2 font-bold text-[var(--main-white)]"
+                >
+                  {isSubmitting
+                    ? t('user:actions.saving')
+                    : t('user:actions.save')}
+                </button>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  className="rounded border border-[var(--background-shade1)] px-4 py-2"
+                  onClick={() =>
+                    setNewUser({
+                      handle: '',
+                      firstName: '',
+                      lastName: '',
+                      organization: '',
+                      city: '',
+                      grade: '',
+                    })
+                  }
+                >
+                  {t('user:actions.clear')}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
 
       <Table
-        columns={columns.filter(column => isAdmin || column.key !== 'actions')}
+        columns={columns.filter(
+          (column) => isAdmin || column.key !== 'actions',
+        )}
         data={tableData}
         isLoading={isLoading}
         error={error}
@@ -273,9 +282,9 @@ function UserClientPage() {
         sortOrder={sortOrder}
         onSortChange={handleSortChange}
 
-        onRowClick={(user) =>
-          window.open(`https://codeforces.com/profile/${user.handle}`)
-        }
+        cellActions={{
+          handle: open,
+        }}
       />
     </>
   );

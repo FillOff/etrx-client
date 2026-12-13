@@ -17,5 +17,11 @@
     "november": "November",
     "december": "December"
   },
-  "loadingTime": "Data loaded in {{seconds}} seconds"
+  "loadingTime": "Data loaded in {{seconds}} seconds",
+  "back": "Back",
+  "sort": "Sort",
+  "noData": "No data to display",
+  "showFilters": "Show filters",
+  "hideFilters": "Hide filters",
+  "close": "Close"
 }

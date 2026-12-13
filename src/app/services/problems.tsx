@@ -1,5 +1,7 @@
 'use client';
 
+import i18next from 'i18next';
+
 import { GetProblemsArgs } from '../models/GetProblemsArgs';
 import { apiFetch } from './auth';
 
@@ -92,7 +94,10 @@ export async function syncProgress(
     method: 'POST',
     signal,
   });
-  if (!response.ok) throw new Error(`Ошибка синхронизации: ${response.status}`);
+  if (!response.ok)
+    throw new Error(
+      i18next.t('errors:syncFailed', { status: response.status }),
+    );
   return response.json();
 }
 
@@ -111,5 +116,7 @@ export async function setProblemDeferred(
     },
   );
   if (!response.ok)
-    throw new Error(`Не удалось сохранить отметку: ${response.status}`);
+    throw new Error(
+      i18next.t('errors:markSaveFailed', { status: response.status }),
+    );
 }

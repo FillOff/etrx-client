@@ -19,6 +19,10 @@ import {
 } from '../services/ladder';
 import styles from './page.module.css';
 import progressStyles from '../problem/progress.module.css';
+import sidebarStyles from '../components/filter-sidebar.module.css';
+import { CollapsibleGrid } from '../components/filter-sidebar';
+import { useErrorToast } from '../components/toast';
+import { useFilterPanelCollapsed } from '../services/ui-settings';
 
 async function fetchAccountLadder([url]: readonly [
   string,
@@ -53,26 +57,55 @@ export default function LadderPage() {
   const difficulty = params.get('difficulty') || '';
   const selectedTags = params.getAll('tags');
   const rating = params.get('rating') || '';
-  const ratingQuery = new URLSearchParams({ division });
+  const selectedTagsKey = selectedTags.join('\n');
+  const [isFiltersCollapsed, setIsFiltersCollapsed, filterShellClassName] =
+    useFilterPanelCollapsed('ladder');
+  const [draft, setDraft] = useState({
+    division,
+    rating,
+    difficulty,
+    tags: selectedTags,
+  });
+  useEffect(() => {
+    setDraft({
+      division,
+      rating,
+      difficulty,
+      tags: selectedTagsKey ? selectedTagsKey.split('\n') : [],
+    });
+  }, [division, rating, difficulty, selectedTagsKey]);
+  const ratingQuery = new URLSearchParams({ division: draft.division });
   const ratings = useSWR(
-    preferencesReady && division ? ladderApi + '/ratings?' + ratingQuery : null,
+    preferencesReady && draft.division
+      ? ladderApi + '/ratings?' + ratingQuery
+      : null,
     fetchLadderData<number[]>,
   );
   useEffect(() => {
     if (
       preferencesReady &&
       ratings.data &&
-      rating &&
-      !ratings.data.includes(Number(rating))
+      draft.rating &&
+      !ratings.data.includes(Number(draft.rating))
     ) {
-      setQueryParams({ rating: null });
+      setDraft((value) => ({ ...value, rating: '', tags: [] }));
+      if (draft.division === division && draft.rating === rating)
+        setQueryParams({ rating: null });
     }
-  }, [preferencesReady, ratings.data, rating, setQueryParams]);
+  }, [
+    preferencesReady,
+    ratings.data,
+    draft.rating,
+    draft.division,
+    division,
+    rating,
+    setQueryParams,
+  ]);
   const levels = useSWR(ladderApi + '/levels', fetchLadderData<LadderLevel[]>);
-  const difficultyQuery = new URLSearchParams({ division });
-  if (rating) difficultyQuery.set('rating', rating);
+  const difficultyQuery = new URLSearchParams({ division: draft.division });
+  if (draft.rating) difficultyQuery.set('rating', draft.rating);
   const difficulties = useSWR(
-    preferencesReady && division
+    preferencesReady && draft.division
       ? ladderApi + '/difficulties?' + difficultyQuery
       : null,
     fetchLadderData<number[]>,
@@ -81,12 +114,28 @@ export default function LadderPage() {
     if (
       preferencesReady &&
       difficulties.data &&
-      difficulty &&
-      !difficulties.data.includes(Number(difficulty))
+      draft.difficulty &&
+      !difficulties.data.includes(Number(draft.difficulty))
     ) {
-      setQueryParams({ difficulty: null });
+      setDraft((value) => ({ ...value, difficulty: '', tags: [] }));
+      if (
+        draft.division === division &&
+        draft.rating === rating &&
+        draft.difficulty === difficulty
+      )
+        setQueryParams({ difficulty: null });
     }
-  }, [preferencesReady, difficulties.data, difficulty, setQueryParams]);
+  }, [
+    preferencesReady,
+    difficulties.data,
+    draft.difficulty,
+    draft.division,
+    draft.rating,
+    division,
+    rating,
+    difficulty,
+    setQueryParams,
+  ]);
   const query = new URLSearchParams(params.toString());
   query.set('lang', i18n.language || 'ru');
   const selection = query.toString();
@@ -115,157 +164,274 @@ export default function LadderPage() {
     Boolean(ladder.data && !ladder.data[ladder.size - 1]);
   const divisions = [...new Set(levels.data?.map((level) => level.division))];
 
-  function changeFilter(key: string, value: string) {
-    if (key === 'tags') {
-      const tags = params.getAll('tags');
-      setQueryParams({
-        tags: tags.includes(value)
-          ? tags.filter((tag) => tag !== value)
-          : [...tags, value],
-      });
-    } else {
-      setQueryParams({
-        [key]: value,
-        tags: null,
-        ...(key === 'division' ? { rating: null } : {}),
-        ...(key === 'division' ? { difficulty: null } : {}),
-      });
-    }
+  const draftMatchesApplied =
+    draft.division === division &&
+    draft.rating === rating &&
+    draft.difficulty === difficulty;
+
+  function changeDraft(
+    key: 'division' | 'rating' | 'difficulty',
+    value: string,
+  ) {
+    setDraft((current) => ({
+      ...current,
+      [key]: value,
+      tags: [],
+      ...(key === 'division' ? { rating: '', difficulty: '' } : {}),
+    }));
   }
+
+  function toggleTag(tag: string) {
+    setDraft((current) => ({
+      ...current,
+      tags: current.tags.includes(tag)
+        ? current.tags.filter((value) => value !== tag)
+        : [...current.tags, tag],
+    }));
+  }
+
+  function applyFilters() {
+    setQueryParams({
+      division: draft.division || null,
+      rating: draft.rating || null,
+      difficulty: draft.difficulty || null,
+      tags: draft.tags.length > 0 ? draft.tags : null,
+    });
+  }
+
+  function resetFilters() {
+    setDraft({ division: '', rating: '', difficulty: '', tags: [] });
+    setQueryParams({
+      division: null,
+      rating: null,
+      difficulty: null,
+      tags: null,
+    });
+  }
+
+  const progressFailed =
+    owner && progress.data?.success === false && !progress.data.skipped
+      ? progress.data
+      : null;
+  useErrorToast(owner ? (progress.error ?? progressFailed) : null, {
+    message: t('problem:progress.syncFailed'),
+    action: {
+      label: t('problem:progress.retry'),
+      onClick: () => void progress.mutate(),
+    },
+  });
+  useErrorToast(
+    levels.error ?? ratings.error ?? difficulties.error ?? ladder.error,
+    {
+      message: t('ladder:error'),
+      action: {
+        label: t('problem:progress.retry'),
+        onClick: () =>
+          void (levels.error
+            ? levels.mutate()
+            : ratings.error
+              ? ratings.mutate()
+              : difficulties.error
+                ? difficulties.mutate()
+                : ladder.mutate()),
+      },
+    },
+  );
 
   return (
     <main className={styles.page}>
-      <h1>{t('header:ladder')}</h1>
-      {owner && (progress.error || progress.data?.success === false) && (
-        <p role="alert">
-          {t('problem:progress.syncFailed')}{' '}
-          <button className="underline" onClick={() => void progress.mutate()}>
-            {t('problem:progress.retry')}
-          </button>
-        </p>
-      )}
-      <fieldset className={styles.filters} disabled={!preferencesReady}>
-        <label>
-          {t('problem:tableHeaders.division')}
-          <select
-            value={division}
-            onChange={(e) => changeFilter('division', e.target.value)}
-          >
-            <option value="">{t('ladder:choose')}</option>
-            {divisions.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('problem:tableHeaders.rating')}
-          <select
-            disabled={!division || ratings.isLoading || Boolean(ratings.error)}
-            value={rating}
-            onChange={(e) => changeFilter('rating', e.target.value)}
-          >
-            <option value="">{t('ladder:anyRating')}</option>
-            {ratings.data?.map((value) => (
-              <option key={value} value={value}>
-                {value || t('ladder:noRating')}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('problem:tableHeaders.difficulty')}
-          <select
-            disabled={
-              !division || difficulties.isLoading || Boolean(difficulties.error)
-            }
-            value={difficulty}
-            onChange={(e) => changeFilter('difficulty', e.target.value)}
-          >
-            <option value="">{t('ladder:anyDifficulty')}</option>
-            {difficulties.data?.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </label>
-      </fieldset>
-      {(levels.error ||
-        ratings.error ||
-        difficulties.error ||
-        ladder.error) && (
-        <p role="alert">
-          {t('ladder:error')}{' '}
+      <div className="flex flex-col md:flex-row gap-8 items-start mt-6">
+        <div className={filterShellClassName}>
+          <aside className={sidebarStyles.sidebar}>
+            <fieldset
+              className={styles.sidebarFields}
+              disabled={!preferencesReady}
+            >
+              <div className={sidebarStyles.section}>
+                <label className={styles.field}>
+                  <span className={sidebarStyles.title}>
+                    {t('problem:tableHeaders.division')}
+                  </span>
+                  <select
+                    className={sidebarStyles.inputText}
+                    value={draft.division}
+                    onChange={(e) => changeDraft('division', e.target.value)}
+                  >
+                    <option value="">{t('ladder:choose')}</option>
+                    {divisions.map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </select>
+                </label>
+                {Boolean(levels.data?.length) && !draft.division && (
+                  <p className={sidebarStyles.caption}>
+                    {t('ladder:selectLevel')}
+                  </p>
+                )}
+              </div>
+              <div className={sidebarStyles.section}>
+                <label className={styles.field}>
+                  <span className={sidebarStyles.title}>
+                    {t('problem:tableHeaders.rating')}
+                  </span>
+                  <select
+                    className={sidebarStyles.inputText}
+                    disabled={
+                      !draft.division ||
+                      ratings.isLoading ||
+                      Boolean(ratings.error)
+                    }
+                    value={draft.rating}
+                    onChange={(e) => changeDraft('rating', e.target.value)}
+                  >
+                    <option value="">{t('ladder:anyRating')}</option>
+                    {ratings.data?.map((value) => (
+                      <option key={value} value={value}>
+                        {value || t('ladder:noRating')}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className={sidebarStyles.section}>
+                <label className={styles.field}>
+                  <span className={sidebarStyles.title}>
+                    {t('problem:tableHeaders.difficulty')}
+                  </span>
+                  <select
+                    className={sidebarStyles.inputText}
+                    disabled={
+                      !draft.division ||
+                      difficulties.isLoading ||
+                      Boolean(difficulties.error)
+                    }
+                    value={draft.difficulty}
+                    onChange={(e) => changeDraft('difficulty', e.target.value)}
+                  >
+                    <option value="">{t('ladder:anyDifficulty')}</option>
+                    {difficulties.data?.map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {preferencesReady && firstPage && draftMatchesApplied && (
+                <div className={sidebarStyles.section}>
+                  <div className={sidebarStyles.title}>
+                    {t('problem:filters.tags')}
+                  </div>
+                  <CollapsibleGrid
+                    items={firstPage.availableTags.map((tag) => tag.name)}
+                    columns={2}
+                    className={sidebarStyles.tagGrid}
+                    renderItem={(name) => {
+                      const tag = firstPage.availableTags.find(
+                        (value) => value.name === name,
+                      );
+                      const label = `${name} (${tag?.priority ?? ''})`;
+                      return (
+                        <label
+                          key={name}
+                          className={sidebarStyles.gridItem}
+                          title={label}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={draft.tags.includes(name)}
+                            onChange={() => toggleTag(name)}
+                          />
+                          <span>{label}</span>
+                        </label>
+                      );
+                    }}
+                    expandLabel={t('problem:filters.showAll')}
+                    collapseLabel={t('problem:filters.collapse')}
+                  />
+                </div>
+              )}
+            </fieldset>
+            <div className={sidebarStyles.applyWrapper}>
+              <button
+                type="button"
+                className={sidebarStyles.applyBtn}
+                disabled={!preferencesReady}
+                onClick={applyFilters}
+              >
+                {t('problem:filters.apply')}
+              </button>
+              <button
+                type="button"
+                className={sidebarStyles.resetBtn}
+                disabled={!preferencesReady}
+                onClick={resetFilters}
+              >
+                {t('problem:filters.reset')}
+              </button>
+            </div>
+          </aside>
           <button
-            className="underline"
-            onClick={() =>
-              void (levels.error
-                ? levels.mutate()
-                : ratings.error
-                  ? ratings.mutate()
-                  : difficulties.error
-                    ? difficulties.mutate()
-                    : ladder.mutate())
+            type="button"
+            className="filterSidebarToggle"
+            aria-label={
+              isFiltersCollapsed
+                ? t('common:showFilters')
+                : t('common:hideFilters')
             }
+            aria-expanded={!isFiltersCollapsed}
+            onClick={() => setIsFiltersCollapsed(!isFiltersCollapsed)}
           >
-            {t('problem:progress.retry')}
+            <span aria-hidden="true">{isFiltersCollapsed ? '›' : '‹'}</span>
           </button>
-        </p>
-      )}
-      {(!preferencesReady ||
-        levels.isLoading ||
-        ratings.isLoading ||
-        difficulties.isLoading ||
-        ladder.isLoading) && <p role="status">{t('ladder:loading')}</p>}
-      {levels.data?.length === 0 && <p>{t('ladder:noLevels')}</p>}
-      {Boolean(levels.data?.length) && !division && (
-        <p>{t('ladder:selectLevel')}</p>
-      )}
-      {preferencesReady && firstPage && (
-        <>
-          <fieldset className={styles.tags}>
-            <legend>{t('problem:filters.tags')}</legend>
-            {firstPage.availableTags.map((tag) => (
-              <label key={tag.name}>
-                <input
-                  type="checkbox"
-                  checked={selectedTags.includes(tag.name)}
-                  onChange={() => changeFilter('tags', tag.name)}
-                />{' '}
-                {tag.name} ({tag.priority})
-              </label>
-            ))}
-          </fieldset>
-          <p className={styles.stats}>
-            <a
-              href={participantReportUrl(selection)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t('ladder:statistics')}
-            </a>
-          </p>
-          {groups.length === 0 && <p>{t('ladder:empty')}</p>}
-          {groups.map((group, index) => (
-            <ProblemGroup
-              key={owner + ':' + selection + JSON.stringify(group.tags)}
-              group={group}
-              selection={selection}
-              index={index}
-              owner={owner}
-              progressRevision={progressRevision}
-            />
-          ))}
-          {groups.length < (firstPage.totalGroups || 0) && (
-            <button
-              className={styles.loadMore}
-              type="button"
-              disabled={loadingMore}
-              onClick={() => void ladder.setSize(ladder.size + 1)}
-            >
-              {loadingMore ? t('ladder:loading') : t('ladder:loadMore')}
-            </button>
+        </div>
+
+        <div className="flex-1 w-full min-w-0">
+          <h1>{t('header:ladder')}</h1>
+          {(!preferencesReady ||
+            levels.isLoading ||
+            ratings.isLoading ||
+            difficulties.isLoading ||
+            ladder.isLoading) && <p role="status">{t('ladder:loading')}</p>}
+          {levels.data?.length === 0 && <p>{t('ladder:noLevels')}</p>}
+          {Boolean(levels.data?.length) && !division && (
+            <div className="text-center py-10">{t('ladder:noData')}</div>
           )}
-        </>
-      )}
+          {preferencesReady && firstPage && (
+            <>
+              <p className={styles.stats}>
+                <a
+                  className="actionButton"
+                  href={participantReportUrl(selection)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t('ladder:statistics')}
+                </a>
+              </p>
+              {groups.length === 0 && <p>{t('ladder:empty')}</p>}
+              {groups.map((group, index) => (
+                <ProblemGroup
+                  key={owner + ':' + selection + JSON.stringify(group.tags)}
+                  group={group}
+                  selection={selection}
+                  index={index}
+                  owner={owner}
+                  progressRevision={progressRevision}
+                />
+              ))}
+              {groups.length < (firstPage.totalGroups || 0) && (
+                <button
+                  className={styles.loadMore}
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={() => void ladder.setSize(ladder.size + 1)}
+                >
+                  {loadingMore ? t('ladder:loading') : t('ladder:loadMore')}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
     </main>
   );
 }
@@ -293,6 +459,13 @@ function ProblemGroup({
     open ? ([ladderApi + '?' + query, owner, progressRevision] as const) : null,
     fetchAccountLadder,
   );
+  useErrorToast(error, {
+    message: t('ladder:error'),
+    action: {
+      label: t('problem:progress.retry'),
+      onClick: () => void mutate(),
+    },
+  });
   const branch = data?.groups[0] ?? group;
   const solvedCount = owner ? branch.solvedCount : 0;
   const failedCount = owner ? branch.failedCount : 0;
@@ -331,6 +504,7 @@ function ProblemGroup({
         <>
           <p className={styles.stats}>
             <a
+              className="actionButton"
               href={participantReportUrl(selection, group.tags)}
               target="_blank"
               rel="noreferrer"
@@ -339,14 +513,6 @@ function ProblemGroup({
             </a>
           </p>
           {isLoading && <p role="status">{t('ladder:loading')}</p>}
-          {error && (
-            <p role="alert">
-              {t('ladder:error')}{' '}
-              <button className="underline" onClick={() => void mutate()}>
-                {t('problem:progress.retry')}
-              </button>
-            </p>
-          )}
           {data && (
             <table>
               <thead>
