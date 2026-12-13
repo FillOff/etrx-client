@@ -147,15 +147,7 @@
   margin-top: 6px;
 }
 
-.success {
-  color: #2e9b4f;
-  margin-top: 12px;
-}
 
-.error {
-  color: #db4545;
-  margin-top: 12px;
-}
 
 .sessions {
   display: grid;

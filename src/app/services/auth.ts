@@ -1,5 +1,5 @@
 import { getApiErrorMessage } from './api-errors';
-import { tr } from '@/libs/tr';
+import i18next from 'i18next';
 
 export interface Session {
   authenticated: boolean;
@@ -188,12 +188,7 @@ function rememberTokens(value: AuthTokens): Session {
     !value?.refreshToken ||
     !Number.isFinite(accessExpiresAt)
   )
-    throw new Error(
-      tr(
-        'Сервер вернул некорректный токен входа.',
-        'The server returned an invalid sign-in token.',
-      ),
-    );
+    throw new Error(i18next.t('errors:invalidToken'));
   tokens = {
     accessToken: value.accessToken,
     refreshToken: value.refreshToken,
@@ -255,48 +250,39 @@ async function responseError(response: Response) {
   const data = await response.json().catch(() => null);
   const fallback =
     response.status === 429
-      ? tr(
-          'Слишком много попыток. Подождите и повторите.',
-          'Too many attempts. Please wait and try again.',
-        )
+      ? i18next.t('errors:tooManyAttempts')
       : response.status === 401
-        ? tr('Требуется вход.', 'Sign-in is required.')
+        ? i18next.t('errors:signInRequired')
         : response.status === 403
-          ? tr('Недостаточно прав.', 'Insufficient permissions.')
-          : tr(
-              `Ошибка запроса: ${response.status}`,
-              `Request failed: ${response.status}`,
-            );
+          ? i18next.t('errors:forbidden')
+          : i18next.t('errors:requestFailed', { status: response.status });
   return new Error(translateAuthMessage(getApiErrorMessage(data, fallback)));
 }
 
-const authMessages: Record<string, string> = {
-  'Invalid email or password.': 'Неверный email или пароль.',
-  'User with this email already exists.':
-    'Пользователь с таким email уже существует.',
-  'External session is invalid or expired.':
-    'Сессия DL недействительна или истекла. Войдите в DL заново.',
-  'External auth service is unavailable.': 'Сервис DL недоступен.',
-  'DL cookie login is not configured.':
-    'Вход через DL не настроен на сервере (DlApi__SessionCookieName).',
-  'Email is required.': 'Укажите email.',
-  'Invalid email format.': 'Неверный формат email.',
-  'Password is required.': 'Укажите пароль.',
-  'Password must contain at least one uppercase letter.':
-    'Пароль должен содержать заглавную латинскую букву.',
-  'Password must contain at least one lowercase letter.':
-    'Пароль должен содержать строчную латинскую букву.',
-  'Password must contain at least one digit.': 'Пароль должен содержать цифру.',
+const backendMessageKeys: Record<string, string> = {
+  'Invalid email or password.': 'invalidCredentials',
+  'User with this email already exists.': 'emailTaken',
+  'External session is invalid or expired.': 'externalSessionInvalid',
+  'External auth service is unavailable.': 'externalUnavailable',
+  'DL cookie login is not configured.': 'dlNotConfigured',
+  'Email is required.': 'emailRequired',
+  'Invalid email format.': 'emailInvalid',
+  'Password is required.': 'passwordRequired',
+  'Password must contain at least one uppercase letter.': 'passwordUppercase',
+  'Password must contain at least one lowercase letter.': 'passwordLowercase',
+  'Password must contain at least one digit.': 'passwordDigit',
   "Handle may contain only latin letters, digits, '_', '-' and '.'":
-    'Хэндл может содержать только латинские буквы, цифры, «_», «-» и «.».',
-  'CODEFORCES account is not linked.': 'Хэндл Codeforces не привязан.',
+    'handleInvalid',
+  'CODEFORCES account is not linked.': 'codeforcesNotLinked',
 };
 
 function translateAuthMessage(message: string) {
-  if (tr('ru', 'en') === 'en') return message;
   return message
     .split(/(?<=\.)\s+/)
-    .map((part) => authMessages[part] ?? part)
+    .map((part) => {
+      const key = backendMessageKeys[part];
+      return key ? i18next.t(`errors:backend.${key}`) : part;
+    })
     .join(' ');
 }
 
@@ -348,40 +334,20 @@ async function sendWithSession(path: string, init: RequestInit) {
   const version = sessionVersion;
   if (tokens && !accessTokenIsFresh(tokens)) await refreshSession();
   if (version !== sessionVersion)
-    throw new Error(
-      tr(
-        'Аккаунт изменился. Повторите запрос.',
-        'The account changed. Please retry.',
-      ),
-    );
+    throw new Error(i18next.t('errors:accountChanged'));
   const usedToken = tokens?.accessToken ?? null;
   const response = await send(path, init, usedToken);
   if (version !== sessionVersion)
-    throw new Error(
-      tr(
-        'Аккаунт изменился. Повторите запрос.',
-        'The account changed. Please retry.',
-      ),
-    );
+    throw new Error(i18next.t('errors:accountChanged'));
   if (response.status !== 401 || !usedToken) return response;
   if (usedToken === tokens?.accessToken && !(await refreshSession()))
     return response;
   if (version !== sessionVersion)
-    throw new Error(
-      tr(
-        'Аккаунт изменился. Повторите запрос.',
-        'The account changed. Please retry.',
-      ),
-    );
+    throw new Error(i18next.t('errors:accountChanged'));
   if (!tokens) return response;
   const retry = await send(path, init, tokens.accessToken);
   if (version !== sessionVersion)
-    throw new Error(
-      tr(
-        'Аккаунт изменился. Повторите запрос.',
-        'The account changed. Please retry.',
-      ),
-    );
+    throw new Error(i18next.t('errors:accountChanged'));
   return retry;
 }
 
@@ -565,7 +531,7 @@ export async function saveFilterPanel(page: string, collapsed: boolean) {
 
 export async function linkCodeforces(handle: string) {
   const userId = currentSession.userId;
-  if (!userId) throw new Error(tr('Требуется вход.', 'Sign-in is required.'));
+  if (!userId) throw new Error(i18next.t('errors:signInRequired'));
   const account = await authJson<{ source: string; handle: string }>(
     '/api/settings/accounts/codeforces',
     'PUT',
@@ -588,7 +554,7 @@ export async function linkCodeforces(handle: string) {
 
 export async function unlinkCodeforces() {
   const userId = currentSession.userId;
-  if (!userId) throw new Error(tr('Требуется вход.', 'Sign-in is required.'));
+  if (!userId) throw new Error(i18next.t('errors:signInRequired'));
   const response = await apiFetch('/api/settings/accounts/codeforces', {
     method: 'DELETE',
   });
@@ -606,7 +572,7 @@ export async function unlinkCodeforces() {
 
 export async function updateEmail(email: string | null) {
   const userId = currentSession.userId;
-  if (!userId) throw new Error(tr('Требуется вход.', 'Sign-in is required.'));
+  if (!userId) throw new Error(i18next.t('errors:signInRequired'));
   const user = await authJson<AuthUser>('/api/auth/users', 'PUT', {
     username: readLocal(usernameKey(userId)),
     email: email?.trim() || null,

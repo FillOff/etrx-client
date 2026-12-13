@@ -29,6 +29,7 @@ import i18next, { changeLanguage } from '../../i18n/client';
 import { applyTheme } from '../services/ui-settings';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
+import { toast } from './toast';
 import styles from './auth.module.css';
 import { authLimits, passwordPattern } from '../constants/auth-limits';
 
@@ -109,8 +110,6 @@ export default function AuthProvider({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
-  const [error, setError] = useState('');
-  const [logoutError, setLogoutError] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const sessionVersion = useRef(0);
@@ -119,7 +118,6 @@ export default function AuthProvider({
   const reset = useCallback(() => {
     setPassword('');
     setRepeat('');
-    setError('');
   }, []);
   const openLogin = useCallback(() => {
     reset();
@@ -159,7 +157,7 @@ export default function AuthProvider({
           setDlLoginPending(false);
           setMode('dl');
           setOpen(true);
-          setError((err as Error).message);
+          toast.error((err as Error).message);
         }
       })
       .finally(() => {
@@ -221,14 +219,14 @@ export default function AuthProvider({
       try {
         await flushFilters(session.handle);
       } catch {
-        setLogoutError(t('login.flushFailed'));
+        toast.error(t('login.flushFailed'));
         return;
       }
       await (everywhere ? logoutEverywhere() : logoutRequest());
       setSession(guest);
       reset();
     } catch (err) {
-      setLogoutError((err as Error).message);
+      toast.error((err as Error).message);
     } finally {
       inFlight.current = false;
     }
@@ -241,7 +239,6 @@ export default function AuthProvider({
     inFlight.current = true;
     sessionVersion.current++;
     setBusy(true);
-    setError('');
     try {
       let value: Session;
       if (selected === 'dl') {
@@ -262,7 +259,7 @@ export default function AuthProvider({
       await loadSettings().catch(() => null);
       if (!getCurrentSession().handle) openAccount();
     } catch (err) {
-      setError((err as Error).message);
+      toast.error((err as Error).message);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -292,21 +289,6 @@ export default function AuthProvider({
       }}
     >
       {children}
-      {logoutError && (
-        <div className={styles.overlay}>
-          <section
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="logout-error"
-            className={styles.dialog}
-          >
-            <p id="logout-error">{logoutError}</p>
-            <button type="button" onClick={() => setLogoutError('')}>
-              {t('login.close')}
-            </button>
-          </section>
-        </div>
-      )}
       {open && (
         <div className={styles.overlay}>
           <section
@@ -404,11 +386,6 @@ export default function AuthProvider({
                 <>
                   <p>{busy ? t('login.dlRedirect') : t('login.dlRetry')}</p>
                 </>
-              )}
-              {error && (
-                <p role="alert" className={styles.error}>
-                  {error}
-                </p>
               )}
               <button type="submit" disabled={busy || loading}>
                 {busy

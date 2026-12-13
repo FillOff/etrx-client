@@ -1,0 +1,29 @@
+{
+  "invalidToken": "The server returned an invalid sign-in token.",
+  "tooManyAttempts": "Too many attempts. Please wait and try again.",
+  "signInRequired": "Sign-in is required.",
+  "forbidden": "Insufficient permissions.",
+  "requestFailed": "Request failed: {{status}}",
+  "accountChanged": "The account changed. Please retry.",
+  "syncFailed": "Sync failed: {{status}}",
+  "markSaveFailed": "Could not save the mark: {{status}}",
+  "resultsLoadFailed": "Could not load results: HTTP {{status}}",
+  "resultsInvalidFormat": "The server returned results in an invalid format.",
+  "userAddFailed": "Could not add the user: {{message}}",
+  "userDeleteFailed": "Could not delete the user: {{message}}",
+  "backend": {
+    "invalidCredentials": "Invalid email or password.",
+    "emailTaken": "User with this email already exists.",
+    "externalSessionInvalid": "External session is invalid or expired.",
+    "externalUnavailable": "External auth service is unavailable.",
+    "dlNotConfigured": "DL cookie login is not configured.",
+    "emailRequired": "Email is required.",
+    "emailInvalid": "Invalid email format.",
+    "passwordRequired": "Password is required.",
+    "passwordUppercase": "Password must contain at least one uppercase letter.",
+    "passwordLowercase": "Password must contain at least one lowercase letter.",
+    "passwordDigit": "Password must contain at least one digit.",
+    "handleInvalid": "Handle may contain only latin letters, digits, '_', '-' and '.'",
+    "codeforcesNotLinked": "CODEFORCES account is not linked."
+  }
+}

@@ -21,6 +21,7 @@ import styles from './page.module.css';
 import progressStyles from '../problem/progress.module.css';
 import sidebarStyles from '../components/filter-sidebar.module.css';
 import { CollapsibleGrid } from '../components/filter-sidebar';
+import { useErrorToast } from '../components/toast';
 import { useFilterPanelCollapsed } from '../services/ui-settings';
 
 async function fetchAccountLadder([url]: readonly [
@@ -208,6 +209,35 @@ export default function LadderPage() {
     });
   }
 
+  const progressFailed =
+    owner && progress.data?.success === false && !progress.data.skipped
+      ? progress.data
+      : null;
+  useErrorToast(owner ? (progress.error ?? progressFailed) : null, {
+    message: t('problem:progress.syncFailed'),
+    action: {
+      label: t('problem:progress.retry'),
+      onClick: () => void progress.mutate(),
+    },
+  });
+  useErrorToast(
+    levels.error ?? ratings.error ?? difficulties.error ?? ladder.error,
+    {
+      message: t('ladder:error'),
+      action: {
+        label: t('problem:progress.retry'),
+        onClick: () =>
+          void (levels.error
+            ? levels.mutate()
+            : ratings.error
+              ? ratings.mutate()
+              : difficulties.error
+                ? difficulties.mutate()
+                : ladder.mutate()),
+      },
+    },
+  );
+
   return (
     <main className={styles.page}>
       <div className="flex flex-col md:flex-row gap-8 items-start mt-6">
@@ -356,41 +386,6 @@ export default function LadderPage() {
 
         <div className="flex-1 w-full min-w-0">
           <h1>{t('header:ladder')}</h1>
-          {owner &&
-            (progress.error ||
-              (progress.data?.success === false && !progress.data.skipped)) && (
-              <p role="alert">
-                {t('problem:progress.syncFailed')}{' '}
-                <button
-                  className="underline"
-                  onClick={() => void progress.mutate()}
-                >
-                  {t('problem:progress.retry')}
-                </button>
-              </p>
-            )}
-          {(levels.error ||
-            ratings.error ||
-            difficulties.error ||
-            ladder.error) && (
-            <p role="alert">
-              {t('ladder:error')}{' '}
-              <button
-                className="underline"
-                onClick={() =>
-                  void (levels.error
-                    ? levels.mutate()
-                    : ratings.error
-                      ? ratings.mutate()
-                      : difficulties.error
-                        ? difficulties.mutate()
-                        : ladder.mutate())
-                }
-              >
-                {t('problem:progress.retry')}
-              </button>
-            </p>
-          )}
           {(!preferencesReady ||
             levels.isLoading ||
             ratings.isLoading ||
@@ -464,6 +459,13 @@ function ProblemGroup({
     open ? ([ladderApi + '?' + query, owner, progressRevision] as const) : null,
     fetchAccountLadder,
   );
+  useErrorToast(error, {
+    message: t('ladder:error'),
+    action: {
+      label: t('problem:progress.retry'),
+      onClick: () => void mutate(),
+    },
+  });
   const branch = data?.groups[0] ?? group;
   const solvedCount = owner ? branch.solvedCount : 0;
   const failedCount = owner ? branch.failedCount : 0;
@@ -511,14 +513,6 @@ function ProblemGroup({
             </a>
           </p>
           {isLoading && <p role="status">{t('ladder:loading')}</p>}
-          {error && (
-            <p role="alert">
-              {t('ladder:error')}{' '}
-              <button className="underline" onClick={() => void mutate()}>
-                {t('problem:progress.retry')}
-              </button>
-            </p>
-          )}
           {data && (
             <table>
               <thead>

@@ -89,7 +89,6 @@
     "loginDl": "Sign in with DL",
     "login": "Sign in",
     "continue": "Continue without signing in",
-    "close": "Close",
     "flushFailed": "Could not save filters. Check your connection and sign out again."
   },
   "nav": {

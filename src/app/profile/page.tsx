@@ -30,6 +30,7 @@ import {
   handlePattern,
   passwordPattern,
 } from '../constants/auth-limits';
+import { toast } from '../components/toast';
 import styles from './page.module.css';
 
 const themes: { value: Theme; label: string }[] = [
@@ -76,37 +77,20 @@ function describeUserAgent(value: string | null, unknown: string) {
   return [browser, os].filter(Boolean).join(', ');
 }
 
-function Status({ message, error }: { message: string; error: string }) {
-  return (
-    <>
-      {message && <p className={styles.success}>{message}</p>}
-      {error && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
-      )}
-    </>
-  );
-}
-
 function useAction() {
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const run = async (action: () => Promise<string>) => {
     if (busy) return;
     setBusy(true);
-    setError('');
-    setMessage('');
     try {
-      setMessage(await action());
+      toast.success(await action());
     } catch (err) {
-      setError((err as Error).message);
+      toast.error((err as Error).message);
     } finally {
       setBusy(false);
     }
   };
-  return { message, error, busy, run };
+  return { busy, run };
 }
 
 export default function ProfilePage() {
@@ -233,7 +217,7 @@ function InterfaceSection({
 }) {
   const { t } = useTranslation('account');
   const [theme, setTheme] = useState<Theme>('system');
-  const { message, error, busy, run } = useAction();
+  const { busy, run } = useAction();
 
   useEffect(() => {
     const update = () => setTheme(getCachedSettings()?.theme ?? readTheme());
@@ -281,7 +265,6 @@ function InterfaceSection({
           ))}
         </select>
       </div>
-      <Status message={message} error={error} />
     </section>
   );
 }
@@ -293,7 +276,7 @@ function AccountsSection() {
     auth.handle ?? (auth.userId ? suggestedHandle(auth.userId) : null) ?? '',
   );
   const [email, setEmail] = useState(auth.email ?? '');
-  const { message, error, busy, run } = useAction();
+  const { busy, run } = useAction();
 
   useEffect(() => {
     if (auth.handle) setHandle(auth.handle);
@@ -363,7 +346,6 @@ function AccountsSection() {
           </button>
         </div>
       </form>
-      <Status message={message} error={error} />
     </section>
   );
 }
@@ -377,7 +359,7 @@ function PasswordSection() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [repeat, setRepeat] = useState('');
-  const { message, error, busy, run } = useAction();
+  const { busy, run } = useAction();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -444,7 +426,6 @@ function PasswordSection() {
           </button>
         </div>
       </form>
-      <Status message={message} error={error} />
     </section>
   );
 }
@@ -454,7 +435,7 @@ function SessionsSection() {
   const { t, i18n } = useTranslation('account');
   const [sessions, setSessions] = useState<AuthSessionInfo[] | null>(null);
   const [loadError, setLoadError] = useState('');
-  const { message, error, busy, run } = useAction();
+  const { busy, run } = useAction();
 
   const load = useCallback(async () => {
     setLoadError('');
@@ -462,6 +443,7 @@ function SessionsSection() {
       setSessions(await getAuthSessions());
     } catch (err) {
       setLoadError((err as Error).message);
+      toast.error((err as Error).message);
     }
   }, []);
 
@@ -484,11 +466,6 @@ function SessionsSection() {
   return (
     <section id="sessions" className={styles.block}>
       <h2>{t('sections.sessions')}</h2>
-      {loadError && (
-        <p role="alert" className={styles.error}>
-          {loadError}
-        </p>
-      )}
       {sessions === null && !loadError && <p>{t('sessions.loading')}</p>}
       {sessions && sessions.length > 0 && (
         <ul className={styles.sessions}>
@@ -543,7 +520,6 @@ function SessionsSection() {
           {t('sessions.logoutAll')}
         </button>
       </div>
-      <Status message={message} error={error} />
     </section>
   );
 }
@@ -555,7 +531,7 @@ function RolesSection() {
   const [loadError, setLoadError] = useState('');
   const [userId, setUserId] = useState('');
   const [role, setRole] = useState<'User' | 'Admin'>('Admin');
-  const { message, error, busy, run } = useAction();
+  const { busy, run } = useAction();
 
   const load = useCallback(async () => {
     setLoadError('');
@@ -563,6 +539,7 @@ function RolesSection() {
       setUsers(await getAuthUsers());
     } catch (err) {
       setLoadError((err as Error).message);
+      toast.error((err as Error).message);
     }
   }, []);
 
@@ -592,11 +569,6 @@ function RolesSection() {
   return (
     <section id="roles" className={styles.block}>
       <h2>{t('sections.roles')}</h2>
-      {loadError && (
-        <p role="alert" className={styles.error}>
-          {loadError}
-        </p>
-      )}
       <form onSubmit={submit}>
         <div className={styles.rows}>
           <label htmlFor="profile-role-user">{t('roles.user')}</label>
@@ -642,7 +614,6 @@ function RolesSection() {
           </button>
         </div>
       </form>
-      <Status message={message} error={error} />
     </section>
   );
 }

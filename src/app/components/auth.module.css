@@ -56,10 +56,6 @@
   opacity: 0.5;
   cursor: wait;
 }
-.error {
-  color: #db4545;
-  margin: 12px 0;
-}
 .dialog select {
   display: block;
   width: 100%;
@@ -93,10 +89,6 @@
   border-radius: 6px;
   background: var(--background-shade1);
   margin-bottom: 8px;
-}
-.success {
-  color: #2e9b4f;
-  margin: 12px 0;
 }
 .meta {
   font-size: 12px;

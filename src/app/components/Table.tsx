@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import Styles from './network-table.module.css';
 import PageSelector from './page-selector';
 import GizmoSpinner from './gizmo-spinner';
+import { useErrorToast } from './toast';
 import { SortOrder, TableProps } from '@/app/models/TableTypes';
 
 const getSortClasses = (
@@ -29,6 +30,7 @@ export function Table<T extends { id: string | number }>({
   rowClassName,
 }: TableProps<T>) {
   const { t } = useTranslation();
+  useErrorToast(error);
   const tableHeaders = (
     <thead>
       <tr>
@@ -112,15 +114,7 @@ export function Table<T extends { id: string | number }>({
   );
 
   const renderContent = () => {
-    if (error) {
-      return (
-        <div className="text-center py-10 text-red-500">
-          {t('common:errorPrefix')}: {error.message}
-        </div>
-      );
-    }
-
-    if (data.length === 0) {
+    if (error || data.length === 0) {
       return <div className="text-center py-10">{t('common:noData')}</div>;
     }
 

@@ -28,6 +28,7 @@ import {
   syncProgress,
 } from '../services/problems';
 import { useAuth } from '../components/auth-provider';
+import { toast, useErrorToast } from '../components/toast';
 import styles from './progress.module.css';
 import sidebarStyles from '../components/filter-sidebar.module.css';
 import { useFilterPanelCollapsed } from '../services/ui-settings';
@@ -56,7 +57,6 @@ function ProblemClientPage() {
   const [revision, setRevision] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [lastSync, setLastSync] = useState<string | null>(null);
-  const [progressError, setProgressError] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
   const syncBusy = useRef<string | null>(null);
   const markBusy = useRef(false);
@@ -152,15 +152,12 @@ function ProblemClientPage() {
         const result = await syncProgress(signal);
         if (signal?.aborted || currentOwner.current !== requestedOwner) return;
         setLastSync(result.lastSuccessAt);
-        setProgressError(
-          result.success || result.skipped || !result.message
-            ? ''
-            : t('problem:progress.syncFailed'),
-        );
+        if (!result.success && !result.skipped && result.message)
+          toast.error(t('problem:progress.syncFailed'));
         setRevision((v) => v + 1);
       } catch {
         if (!signal?.aborted && currentOwner.current === requestedOwner)
-          setProgressError(t('problem:progress.syncFailed'));
+          toast.error(t('problem:progress.syncFailed'));
       } finally {
         if (syncBusy.current === requestedOwner) syncBusy.current = null;
         if (currentOwner.current === requestedOwner) setSyncing(false);
@@ -172,7 +169,6 @@ function ProblemClientPage() {
   useEffect(() => {
     const controller = new AbortController();
     setProblems([]);
-    setProgressError('');
     setLastSync(null);
     setSaving(null);
     setSyncing(false);
@@ -273,7 +269,6 @@ function ProblemClientPage() {
       const requestedOwner = owner;
       markBusy.current = true;
       setSaving(`${p.contestId}-${p.index}`);
-      setProgressError('');
       try {
         await setProblemDeferred(
           p.contestId,
@@ -284,7 +279,7 @@ function ProblemClientPage() {
         if (currentOwner.current === requestedOwner) setRevision((v) => v + 1);
       } catch {
         if (currentOwner.current === requestedOwner)
-          setProgressError(t('problem:progress.saveFailed'));
+          toast.error(t('problem:progress.saveFailed'));
       } finally {
         markBusy.current = false;
         if (currentOwner.current === requestedOwner) setSaving(null);
@@ -399,10 +394,13 @@ function ProblemClientPage() {
     [t, owner, saving, toggleDeferred],
   );
 
+  useErrorToast(metadataError, {
+    message: t('problem:progress.metadataFailed'),
+  });
+
   if (metadataError) {
     return (
-      <div role="alert" className={styles.message}>
-        <p>{t('problem:progress.metadataFailed')}</p>
+      <div className={styles.message}>
         <button
           type="button"
           className={styles.button}
@@ -472,11 +470,6 @@ function ProblemClientPage() {
                 ? `${t('problem:progress.updated')}: ${new Date(lastSync).toLocaleString(i18n.language)}`
                 : ''}
           </p>
-          {progressError && (
-            <p role="alert" className={`${styles.message} ${styles.error}`}>
-              {progressError}
-            </p>
-          )}
         </>
       ) : (
         <p>

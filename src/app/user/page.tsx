@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
 import { useIsClient } from '@/hooks/useIsClient';
 import { usePageFilters } from '@/hooks/usePageFilters';
-import { tr } from '@/libs/tr';
+import { toast } from '../components/toast';
 import {
   createUser,
   deleteUser,
@@ -52,7 +52,6 @@ function UserClientPage() {
     city: '',
     grade: '',
   });
-  const [actionError, setActionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fetchData = useCallback(async () => {
@@ -90,10 +89,10 @@ function UserClientPage() {
     event.preventDefault();
     if (!isAdmin) return;
     setIsSubmitting(true);
-    setActionError(null);
     try {
       const response = await createUser(newUser);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      toast.success(t('user:actions.added', { handle: newUser.handle }));
       setNewUser({
         handle: '',
         firstName: '',
@@ -105,11 +104,8 @@ function UserClientPage() {
       setIsAddMenuOpen(false);
       await fetchData();
     } catch (err) {
-      setActionError(
-        tr(
-          `Не удалось добавить пользователя: ${(err as Error).message}`,
-          `Could not add the user: ${(err as Error).message}`,
-        ),
+      toast.error(
+        t('errors:userAddFailed', { message: (err as Error).message }),
       );
     } finally {
       setIsSubmitting(false);
@@ -119,27 +115,19 @@ function UserClientPage() {
   const handleDeleteUser = useCallback(
     async (handle: string) => {
       if (!isAdmin) return;
-      if (
-        !window.confirm(
-          tr(`Удалить пользователя ${handle}?`, `Delete user ${handle}?`),
-        )
-      )
-        return;
-      setActionError(null);
+      if (!window.confirm(t('user:actions.deleteConfirm', { handle }))) return;
       try {
         const response = await deleteUser(handle);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        toast.success(t('user:actions.deleted', { handle }));
         await fetchData();
       } catch (err) {
-        setActionError(
-          tr(
-            `Не удалось удалить пользователя: ${(err as Error).message}`,
-            `Could not delete the user: ${(err as Error).message}`,
-          ),
+        toast.error(
+          t('errors:userDeleteFailed', { message: (err as Error).message }),
         );
       }
     },
-    [fetchData, isAdmin],
+    [fetchData, isAdmin, t],
   );
 
   const handleSortChange = (newSortField: keyof UserForTable) => {
@@ -226,7 +214,6 @@ function UserClientPage() {
             className="rounded bg-[var(--main)] px-4 py-2 font-bold text-[var(--main-white)]"
             onClick={() => {
               setIsAddMenuOpen((open) => !open);
-              setActionError(null);
             }}
             aria-expanded={isAddMenuOpen}
           >
@@ -280,7 +267,6 @@ function UserClientPage() {
               </div>
             </form>
           )}
-          {actionError && <div className="text-red-500">{actionError}</div>}
         </div>
       )}
 

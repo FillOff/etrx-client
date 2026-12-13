@@ -1,4 +1,4 @@
-import { tr } from '@/libs/tr';
+import i18next from 'i18next';
 export type Division = 'ALL' | 'Div1' | 'Div2' | 'Div3' | 'Div4';
 export type ParticipantType =
   'CONTESTANT' | 'VIRTUAL' | 'OUT_OF_COMPETITION' | 'PRACTICE';
@@ -19,21 +19,6 @@ export interface SummaryCell {
   participantCount: number;
 }
 
-export const divisions: { value: Division; label: string }[] = [
-  { value: 'ALL', label: 'Всего' },
-  { value: 'Div1', label: 'Div 1' },
-  { value: 'Div2', label: 'Div 2' },
-  { value: 'Div3', label: 'Div 3' },
-  { value: 'Div4', label: 'Div 4' },
-];
-
-export const participantTypes: { value: ParticipantType; label: string }[] = [
-  { value: 'CONTESTANT', label: 'По контестам' },
-  { value: 'VIRTUAL', label: 'Виртуальные контесты' },
-  { value: 'OUT_OF_COMPETITION', label: 'Вне конкурса' },
-  { value: 'PRACTICE', label: 'Дорешивание' },
-];
-
 export async function loadResults<T>(
   endpoint: string,
   params: string,
@@ -53,20 +38,12 @@ export async function loadResults<T>(
     throw new Error(
       body?.message ||
         validation ||
-        tr(
-          `Не удалось загрузить результаты: HTTP ${response.status}`,
-          `Could not load results: HTTP ${response.status}`,
-        ),
+        i18next.t('errors:resultsLoadFailed', { status: response.status }),
     );
   }
   const data: unknown = await response.json();
   if (!Array.isArray(data))
-    throw new Error(
-      tr(
-        'Сервер вернул неверный формат результатов.',
-        'The server returned results in an invalid format.',
-      ),
-    );
+    throw new Error(i18next.t('errors:resultsInvalidFormat'));
   return data as T[];
 }
 

@@ -5,6 +5,7 @@ import './globals.css';
 import Header from './components/Header';
 import AuthProvider from './components/auth-provider';
 import GizmoSpinner from './components/gizmo-spinner';
+import { Toaster } from './components/toast';
 
 export default function RootLayout({
   children,
@@ -27,6 +28,7 @@ export default function RootLayout({
               <Header />
               <Sidebar sidebarId={sidebarId} />
               {children}
+              <Toaster />
             </AuthProvider>
           </LanguageGate>
         </Suspense>

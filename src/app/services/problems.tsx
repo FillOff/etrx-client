@@ -1,6 +1,6 @@
 'use client';
 
-import { tr } from '@/libs/tr';
+import i18next from 'i18next';
 
 import { GetProblemsArgs } from '../models/GetProblemsArgs';
 import { apiFetch } from './auth';
@@ -96,10 +96,7 @@ export async function syncProgress(
   });
   if (!response.ok)
     throw new Error(
-      tr(
-        `Ошибка синхронизации: ${response.status}`,
-        `Sync failed: ${response.status}`,
-      ),
+      i18next.t('errors:syncFailed', { status: response.status }),
     );
   return response.json();
 }
@@ -120,9 +117,6 @@ export async function setProblemDeferred(
   );
   if (!response.ok)
     throw new Error(
-      tr(
-        `Не удалось сохранить отметку: ${response.status}`,
-        `Could not save the mark: ${response.status}`,
-      ),
+      i18next.t('errors:markSaveFailed', { status: response.status }),
     );
 }

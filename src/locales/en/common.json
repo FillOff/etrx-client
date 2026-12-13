@@ -20,8 +20,8 @@
   "loadingTime": "Data loaded in {{seconds}} seconds",
   "back": "Back",
   "sort": "Sort",
-  "errorPrefix": "Error",
   "noData": "No data to display",
   "showFilters": "Show filters",
-  "hideFilters": "Hide filters"
+  "hideFilters": "Hide filters",
+  "close": "Close"
 }
