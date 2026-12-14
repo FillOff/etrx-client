@@ -148,7 +148,7 @@ export function createPreferencesStore(
           await preferencesFetch({
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ filters, expectedHandle }),
+            body: JSON.stringify({ filters, expectedUserId: expectedHandle }),
           });
         } catch (error) {
           const status = (error as { status?: number }).status;

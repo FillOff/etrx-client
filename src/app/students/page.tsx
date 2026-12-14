@@ -13,14 +13,29 @@ import {
 } from '@/app/services/users';
 import GizmoSpinner from '@/app/components/gizmo-spinner';
 import { Table } from '@/app/components/Table';
-import { User, UserForTable } from '@/app/models/User';
+import { NewUser, User, UserForTable } from '@/app/models/User';
+import { dlReportUrl } from '@/app/constants/dl';
+import { authLimits, handlePattern } from '@/app/constants/auth-limits';
 import { useAuth } from '../components/auth-provider';
 import { Column, SortOrder } from '../models/TableTypes';
 
-const DEFAULT_SORT_FIELD: keyof User = 'firstName';
+const DEFAULT_SORT_FIELD: keyof User = 'lastName';
 const DEFAULT_SORT_ORDER: SortOrder = 'asc';
 
-function UserClientPage() {
+const fieldLimits: Partial<
+  Record<keyof NewUser, React.InputHTMLAttributes<HTMLInputElement>>
+> = {
+  handle: {
+    minLength: authLimits.minHandleLength,
+    maxLength: authLimits.maxHandleLength,
+    pattern: handlePattern,
+  },
+  firstName: { maxLength: authLimits.maxNameLength },
+  lastName: { maxLength: authLimits.maxNameLength },
+  grade: { type: 'number', min: 0, max: 12 },
+};
+
+function StudentsClientPage() {
   const { t } = useTranslation('user');
   const { isAdmin, handle: currentHandle } = useAuth();
   const isClient = useIsClient();
@@ -44,7 +59,7 @@ function UserClientPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<Error | null>(null);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
-  const [newUser, setNewUser] = useState<User>({
+  const [newUser, setNewUser] = useState<NewUser>({
     handle: '',
     firstName: '',
     lastName: '',
@@ -81,7 +96,7 @@ function UserClientPage() {
     }
   }, [isClient, filtersReady, fetchData]);
 
-  const updateNewUser = (field: keyof User, value: string) => {
+  const updateNewUser = (field: keyof NewUser, value: string) => {
     setNewUser((current) => ({ ...current, [field]: value }));
   };
 
@@ -149,14 +164,20 @@ function UserClientPage() {
         accessor: 'handle',
       },
       {
+        key: 'lastName',
+        header: t('user:tableHeaders.lastName'),
+        accessor: 'lastName',
+      },
+      {
         key: 'firstName',
         header: t('user:tableHeaders.firstName'),
         accessor: 'firstName',
       },
       {
-        key: 'lastName',
-        header: t('user:tableHeaders.lastName'),
-        accessor: 'lastName',
+        key: 'dlId',
+        header: t('user:tableHeaders.dlId'),
+        accessor: 'dlId',
+        render: (user) => user.dlId ?? '—',
       },
       {
         key: 'organization',
@@ -201,6 +222,9 @@ function UserClientPage() {
 
   const open = (user: UserForTable) =>
     window.open(`https://codeforces.com/profile/${user.handle}`);
+  const openDl = (user: UserForTable) => {
+    if (user.dlId) window.open(dlReportUrl(user.dlId));
+  };
 
   return (
     <>
@@ -224,11 +248,12 @@ function UserClientPage() {
               onSubmit={handleAddUser}
               className="grid w-full max-w-2xl grid-cols-1 gap-3 rounded-lg border border-[var(--background-shade1)] p-4 sm:grid-cols-2"
             >
-              {(Object.keys(newUser) as Array<keyof User>).map((field) => (
+              {(Object.keys(newUser) as Array<keyof NewUser>).map((field) => (
                 <label key={field} className="flex flex-col gap-1">
                   <span>{t(`user:tableHeaders.${field}`)}</span>
                   <input
                     required
+                    {...fieldLimits[field]}
                     className="rounded border border-[var(--background-shade1)] bg-[var(--background)] px-3 py-2"
                     value={newUser[field]}
                     onChange={(event) =>
@@ -284,6 +309,7 @@ function UserClientPage() {
 
         cellActions={{
           handle: open,
+          dlId: openDl,
         }}
       />
     </>
@@ -293,7 +319,7 @@ function UserClientPage() {
 export default function Page() {
   return (
     <Suspense fallback={<GizmoSpinner />}>
-      <UserClientPage />
+      <StudentsClientPage />
     </Suspense>
   );
 }

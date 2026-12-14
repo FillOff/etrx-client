@@ -5,6 +5,24 @@
   "author": "Author",
   "updates": [
     {
+      "date": "14.12.2026",
+      "author": "Александр",
+      "items": [
+        {
+          "type": "Added",
+          "details": [
+            "Filter saving"
+          ]
+        },
+        {
+          "type": "Reworked/Changed",
+          "details": [
+            "The authorization system has been reworked"
+          ]
+        }
+      ]
+    },
+    {
       "date": "13.12.2026",
       "author": "Александр",
       "items": [

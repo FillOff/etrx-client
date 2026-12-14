@@ -123,7 +123,7 @@ export function Sidebar({ sidebarId }: SidebarProps) {
           <button
             onClick={() => {
               toggle();
-              router.push('/user');
+              router.push('/students');
             }}
             className={Styles.option}
           >

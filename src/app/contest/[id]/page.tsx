@@ -3,7 +3,7 @@ import { useEffect, useState, useMemo, useRef, Suspense } from 'react';
 import { useParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { useIsClient } from '@/hooks/useIsClient';
-import { useQueryState } from '@/hooks/useQueryState';
+import { usePageFilters } from '@/hooks/usePageFilters';
 import { getContest } from '@/app/services/contests';
 import {
   getRanklistRows,
@@ -31,10 +31,11 @@ function ContestIdClientPage() {
   const contestId = Number(useParams().id);
   const isClient = useIsClient();
 
-  const { searchParams, setQueryParams } = useQueryState({
-    sortField: DEFAULT_SORT_FIELD,
-    sortOrder: DEFAULT_SORT_ORDER,
-  });
+  const {
+    searchParams,
+    setQueryParams,
+    ready: filtersReady,
+  } = usePageFilters('ranklist', ['sortField', 'sortOrder', 'participantType']);
 
   const [contest, setContest] = useState<Contest | null>(null);
   const [ranklistRows, setRanklistRows] = useState<RanklistRow[]>([]);
@@ -89,7 +90,7 @@ function ContestIdClientPage() {
   }, [isClient, contestId, i18n.language, t]);
 
   useEffect(() => {
-    if (!isClient || !contest) return;
+    if (!isClient || !contest || !filtersReady) return;
 
     const fetchRanklist = async () => {
       setIsLoading(true);
@@ -135,6 +136,7 @@ function ContestIdClientPage() {
   }, [
     isClient,
     contest,
+    filtersReady,
     contestId,
     participantType,
     sortField,

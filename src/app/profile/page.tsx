@@ -2,13 +2,15 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { flushFilters, useAuth } from '../components/auth-provider';
+import { useAuth } from '../components/auth-provider';
 import GizmoSpinner from '../components/gizmo-spinner';
 import { changeLanguage } from '../../i18n/client';
 import {
   AuthSessionInfo,
   AuthUser,
   changePassword,
+  formatFullName,
+  getCurrentAuthUser,
   getAuthSessions,
   getAuthUsers,
   getCachedSettings,
@@ -31,6 +33,7 @@ import {
   passwordPattern,
 } from '../constants/auth-limits';
 import { toast } from '../components/toast';
+import { dlReportUrl } from '../constants/dl';
 import styles from './page.module.css';
 
 const themes: { value: Theme; label: string }[] = [
@@ -180,11 +183,44 @@ export default function ProfilePage() {
 function InfoSection() {
   const auth = useAuth();
   const { t } = useTranslation('account');
+  const [me, setMe] = useState<AuthUser | null>(null);
+
+  useEffect(() => {
+    if (!auth.userId) return;
+    let active = true;
+    getCurrentAuthUser()
+      .then((user) => {
+        if (active) setMe(user);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [auth.userId]);
+
+  const fullName = me ? formatFullName(me) : '';
+
   return (
     <section id="info" className={styles.block}>
       <h2>{t('sections.info')}</h2>
       {auth.authenticated ? (
         <dl className={styles.rows}>
+          <dt>{t('info.name')}</dt>
+          <dd>{fullName || '—'}</dd>
+          <dt>{t('info.dlId')}</dt>
+          <dd>
+            {me?.dlId ? (
+              <a
+                href={dlReportUrl(me.dlId)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {me.dlId}
+              </a>
+            ) : (
+              t('info.notLinked')
+            )}
+          </dd>
           <dt>{t('info.email')}</dt>
           <dd>{auth.email ?? '—'}</dd>
           <dt>{t('info.handle')}</dt>
@@ -291,13 +327,11 @@ function AccountsSection() {
       if (nextHandle !== (auth.handle ?? '')) {
         if (!nextHandle) {
           if (!window.confirm(t('accounts.confirmUnlink'))) return '';
-          await flushFilters(auth.handle).catch(() => {});
           await unlinkCodeforces();
           results.push(t('accounts.unlinked'));
         } else {
           if (auth.handle && !window.confirm(t('accounts.confirmChange')))
             return '';
-          await flushFilters(auth.handle).catch(() => {});
           const linked = await linkCodeforces(nextHandle);
           setHandle(linked);
           await syncProgress().catch(() => null);
@@ -323,6 +357,7 @@ function AccountsSection() {
             id="profile-handle"
             value={handle}
             onChange={(e) => setHandle(e.target.value)}
+            minLength={authLimits.minHandleLength}
             maxLength={authLimits.maxHandleLength}
             pattern={handlePattern}
             title={t('accounts.handleHint')}
@@ -336,6 +371,7 @@ function AccountsSection() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             maxLength={authLimits.maxEmailLength}
+            title={t('accounts.emailHint', { max: authLimits.maxEmailLength })}
             autoComplete="email"
             disabled={busy}
           />
@@ -524,21 +560,43 @@ function SessionsSection() {
   );
 }
 
+function userName(user: AuthUser) {
+  return (
+    formatFullName(user) ||
+    user.email ||
+    (user.dlId ? `DL ${user.dlId}` : user.id)
+  );
+}
+
+function userContact(user: AuthUser) {
+  if (!formatFullName(user)) return user.dlId ? `DL ${user.dlId}` : '';
+  return user.email ?? (user.dlId ? `DL ${user.dlId}` : '');
+}
+
+function userLabel(user: AuthUser) {
+  const contact = userContact(user);
+  return contact ? `${userName(user)}, ${contact}` : userName(user);
+}
+
 function RolesSection() {
   const auth = useAuth();
   const { t } = useTranslation('account');
   const [users, setUsers] = useState<AuthUser[] | null>(null);
-  const [loadError, setLoadError] = useState('');
-  const [userId, setUserId] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const [role, setRole] = useState<'User' | 'Admin'>('Admin');
   const { busy, run } = useAction();
 
   const load = useCallback(async () => {
-    setLoadError('');
+    setLoadFailed(false);
     try {
       setUsers(await getAuthUsers());
     } catch (err) {
-      setLoadError((err as Error).message);
+      setUsers([]);
+      setLoadFailed(true);
       toast.error((err as Error).message);
     }
   }, []);
@@ -548,16 +606,52 @@ function RolesSection() {
   }, [load]);
 
   const others = (users ?? []).filter((user) => user.id !== auth.userId);
-  const selected = others.find((user) => user.id === userId);
+  const normalizedQuery = query.trim().toLowerCase();
+  const matches = normalizedQuery
+    ? others.filter((user) =>
+        userLabel(user).toLowerCase().includes(normalizedQuery),
+      )
+    : others;
+  const selected =
+    others.find((user) => user.id === selectedId) ??
+    (matches.length === 1 ? matches[0] : undefined);
+
+  const pick = (user: AuthUser) => {
+    setSelectedId(user.id);
+    setQuery(userLabel(user));
+    setRole(user.role === 'Admin' ? 'User' : 'Admin');
+    setOpen(false);
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setOpen(true);
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setActive((index) =>
+        matches.length ? (index + step + matches.length) % matches.length : 0,
+      );
+    } else if (event.key === 'Enter' && open && matches[active]) {
+      event.preventDefault();
+      pick(matches[active]);
+    } else if (event.key === 'Escape') {
+      setOpen(false);
+    }
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!selected) return;
+    if (!selected) {
+      toast.error(t('roles.notFound'));
+      return;
+    }
     void run(async () => {
       const user = await updateUserRole(selected.id, role);
       await load();
+      setQuery('');
+      setSelectedId(null);
       return t('roles.changed', {
-        email: user?.email ?? selected.email,
+        user: userLabel(user ?? selected),
         role:
           (user?.role ?? role) === 'Admin'
             ? t('roles.adminLower')
@@ -572,27 +666,66 @@ function RolesSection() {
       <form onSubmit={submit}>
         <div className={styles.rows}>
           <label htmlFor="profile-role-user">{t('roles.user')}</label>
-          <select
-            id="profile-role-user"
-            value={userId}
-            required
-            disabled={busy || users === null}
-            onChange={(e) => {
-              setUserId(e.target.value);
-              const user = others.find((item) => item.id === e.target.value);
-              if (user) setRole(user.role === 'Admin' ? 'User' : 'Admin');
-            }}
-          >
-            <option value="">
-              {users === null ? t('roles.loading') : t('roles.chooseEmail')}
-            </option>
-            {others.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.email ?? user.username ?? user.id}
-                {user.role === 'Admin' ? t('roles.adminSuffix') : ''}
-              </option>
-            ))}
-          </select>
+          <div className={styles.combo}>
+            <input
+              id="profile-role-user"
+              role="combobox"
+              aria-expanded={open}
+              aria-controls="profile-role-users"
+              aria-autocomplete="list"
+              value={query}
+              required
+              autoComplete="off"
+              placeholder={
+                users === null ? t('roles.loading') : t('roles.namePlaceholder')
+              }
+              disabled={busy}
+              onFocus={() => setOpen(true)}
+              onBlur={() => setOpen(false)}
+              onKeyDown={onKeyDown}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSelectedId(null);
+                setActive(0);
+                setOpen(true);
+              }}
+            />
+            {open && users !== null && (
+              <ul
+                id="profile-role-users"
+                role="listbox"
+                className={styles.comboList}
+              >
+                {matches.length === 0 ? (
+                  <li className={styles.comboEmpty}>
+                    {loadFailed ? t('roles.loadFailed') : t('roles.nothing')}
+                  </li>
+                ) : (
+                  matches.map((user, index) => (
+                    <li
+                      key={user.id}
+                      role="option"
+                      aria-selected={index === active}
+                      className={styles.comboOption}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        pick(user);
+                      }}
+                      onMouseEnter={() => setActive(index)}
+                    >
+                      <span>
+                        {userName(user)}
+                        {user.role === 'Admin' ? t('roles.adminSuffix') : ''}
+                      </span>
+                      <span className={styles.comboMeta}>
+                        {userContact(user)}
+                      </span>
+                    </li>
+                  ))
+                )}
+              </ul>
+            )}
+          </div>
           <label htmlFor="profile-role">{t('roles.role')}</label>
           <select
             id="profile-role"
@@ -605,11 +738,17 @@ function RolesSection() {
           </select>
         </div>
         <div className={styles.actions}>
-          <button
-            type="submit"
-            className={styles.primary}
-            disabled={busy || !selected}
-          >
+          {loadFailed && (
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={busy}
+              onClick={() => void load()}
+            >
+              {t('roles.retry')}
+            </button>
+          )}
+          <button type="submit" className={styles.primary} disabled={busy}>
             {t('roles.save')}
           </button>
         </div>

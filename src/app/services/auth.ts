@@ -14,6 +14,9 @@ export interface AuthUser {
   id: string;
   username: string | null;
   email: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  dlId: string | null;
   role: string;
   createdAt: string;
   updatedAt: string;
@@ -65,8 +68,7 @@ const handleKey = (userId: string) =>
   `etrx.settings.handle.v1:${apiUrl}:${userId.toLowerCase()}`;
 const legacyHandleKey = (userId: string) =>
   `etrx.auth.handle.v1:${apiUrl}:${userId.toLowerCase()}`;
-const usernameKey = (userId: string) =>
-  `etrx.auth.username.v1:${apiUrl}:${userId.toLowerCase()}`;
+const dlAutoLoginOffKey = `etrx.auth.dlAutoLoginOff.v1:${apiUrl}`;
 const codeforcesSource = 'CODEFORCES';
 const tokenRefreshBufferMilliseconds = 15 * 1000;
 
@@ -267,6 +269,7 @@ const backendMessageKeys: Record<string, string> = {
   'DL cookie login is not configured.': 'dlNotConfigured',
   'Email is required.': 'emailRequired',
   'Invalid email format.': 'emailInvalid',
+  'Email must not exceed 20 characters.': 'emailTooLong',
   'Password is required.': 'passwordRequired',
   'Password must contain at least one uppercase letter.': 'passwordUppercase',
   'Password must contain at least one lowercase letter.': 'passwordLowercase',
@@ -330,25 +333,27 @@ async function refreshSession(): Promise<Session | null> {
   }
 }
 
-async function sendWithSession(path: string, init: RequestInit) {
+async function sendWithSession(
+  path: string,
+  init: RequestInit,
+  attempt = 0,
+): Promise<Response> {
   const version = sessionVersion;
+  const retryOnChange = () =>
+    attempt < 2
+      ? sendWithSession(path, init, attempt + 1)
+      : send(path, init, tokens?.accessToken ?? null);
   if (tokens && !accessTokenIsFresh(tokens)) await refreshSession();
-  if (version !== sessionVersion)
-    throw new Error(i18next.t('errors:accountChanged'));
+  if (version !== sessionVersion) return retryOnChange();
   const usedToken = tokens?.accessToken ?? null;
   const response = await send(path, init, usedToken);
-  if (version !== sessionVersion)
-    throw new Error(i18next.t('errors:accountChanged'));
+  if (version !== sessionVersion) return retryOnChange();
   if (response.status !== 401 || !usedToken) return response;
   if (usedToken === tokens?.accessToken && !(await refreshSession()))
     return response;
-  if (version !== sessionVersion)
-    throw new Error(i18next.t('errors:accountChanged'));
+  if (version !== sessionVersion) return retryOnChange();
   if (!tokens) return response;
-  const retry = await send(path, init, tokens.accessToken);
-  if (version !== sessionVersion)
-    throw new Error(i18next.t('errors:accountChanged'));
-  return retry;
+  return send(path, init, tokens.accessToken);
 }
 
 const handleBoundPaths = [
@@ -399,12 +404,23 @@ export function login(email: string, password: string) {
   return issueTokens('/api/auth/sessions', { email, password });
 }
 
-export function register(email: string, password: string) {
-  return issueTokens('/api/auth/users', { email, password });
-}
-
 export function loginWithDl(sessionId: string) {
   return issueTokens('/api/auth/sessions/dl', { sessionId });
+}
+
+export function isDlAutoLoginEnabled() {
+  try {
+    return sessionStorage.getItem(dlAutoLoginOffKey) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+export function setDlAutoLoginEnabled(enabled: boolean) {
+  try {
+    if (enabled) sessionStorage.removeItem(dlAutoLoginOffKey);
+    else sessionStorage.setItem(dlAutoLoginOffKey, '1');
+  } catch {}
 }
 
 export async function loginWithDlCookie(): Promise<Session | null> {
@@ -573,11 +589,11 @@ export async function unlinkCodeforces() {
 export async function updateEmail(email: string | null) {
   const userId = currentSession.userId;
   if (!userId) throw new Error(i18next.t('errors:signInRequired'));
+  const current = await getCurrentAuthUser();
   const user = await authJson<AuthUser>('/api/auth/users', 'PUT', {
-    username: readLocal(usernameKey(userId)),
+    username: current.username,
     email: email?.trim() || null,
   });
-  if (user?.id) writeLocal(usernameKey(user.id), user.username);
   if (tokens) await refreshSession().catch(() => null);
   return user;
 }
@@ -626,6 +642,14 @@ export async function logoutSession(sessionId: string) {
   );
   if (!response.ok && response.status !== 404)
     throw await responseError(response);
+}
+
+export function getCurrentAuthUser() {
+  return authGet<AuthUser>('/api/auth/users/me');
+}
+
+export function formatFullName(user: Pick<AuthUser, 'firstName' | 'lastName'>) {
+  return [user.lastName, user.firstName].filter(Boolean).join(' ');
 }
 
 export function getAuthUsers() {
