@@ -15,7 +15,9 @@
     "handle": "Codeforces handle:",
     "notLinked": "not linked",
     "guest": "You are not signed in. Sign in to link Codeforces and keep settings on all devices. Language and theme will be saved in this browser.",
-    "login": "Sign in"
+    "login": "Sign in",
+    "name": "Name:",
+    "dlId": "DL ID:"
   },
   "interface": {
     "language": "Language:",
@@ -28,7 +30,7 @@
   "accounts": {
     "notice": "Enter your Codeforces handle: problem progress, deferred marks and saved filters do not work without it.",
     "handle": "Codeforces handle:",
-    "handleHint": "Latin letters, digits, “_”, “-” and “.”. Leave empty to unlink.",
+    "handleHint": "3 to 24 characters: latin letters, digits, “_”, “-” and “.”. Leave empty to unlink.",
     "email": "Email:",
     "save": "Save",
     "saving": "Saving…",
@@ -37,7 +39,8 @@
     "unlinked": "Handle unlinked.",
     "linked": "Handle {{handle}} linked.",
     "emailSaved": "Email saved.",
-    "noChanges": "No changes."
+    "noChanges": "No changes.",
+    "emailHint": "At most {{max}} characters."
   },
   "password": {
     "current": "Current password:",
@@ -63,40 +66,41 @@
     "user": "User:",
     "role": "Role:",
     "loading": "Loading…",
-    "chooseEmail": "Choose an email",
     "adminSuffix": " (administrator)",
     "admin": "Administrator",
     "plainUser": "User",
     "save": "Save",
-    "changed": "{{email}} is now {{role}}.",
+    "changed": "{{user}} is now {{role}}.",
     "adminLower": "an administrator",
-    "userLower": "a user"
+    "userLower": "a user",
+    "namePlaceholder": "Start typing the last and first name",
+    "notFound": "Choose a user from the list.",
+    "nothing": "No one found",
+    "loadFailed": "Could not load users",
+    "retry": "Reload"
   },
   "login": {
-    "titleLogin": "Sign in to ETRX",
-    "titleRegister": "Sign up for ETRX",
+    "titleLogin": "Sign in with email",
     "titleDl": "Sign in with DL",
-    "tabLogin": "Sign in",
-    "tabRegister": "Sign up",
+    "tabLogin": "With email",
     "tabDl": "With DL",
     "email": "Email",
     "password": "Password",
-    "repeat": "Repeat password",
     "dlRedirect": "Redirecting to DL to sign in…",
-    "dlRetry": "Could not sign in with DL. Please try again.",
     "wait": "Please wait…",
-    "register": "Sign up",
     "loginDl": "Sign in with DL",
     "login": "Sign in",
     "continue": "Continue without signing in",
-    "flushFailed": "Could not save filters. Check your connection and sign out again."
+    "flushFailed": "Could not save filters. Check your connection and sign out again.",
+    "dlHint": "Sign-up and sign-in to ETRX go through DL. If you are already signed in to DL, you will be signed in right away.",
+    "emailHint": "Email sign-in works once you have linked an email and set a password in your profile."
   },
   "nav": {
     "main": "Home",
     "contests": "Contests",
     "viewAll": "View all",
     "add": "Add",
-    "users": "Users",
+    "users": "Students",
     "viewAllUsers": "View all",
     "about": "About",
     "logout": "Sign out",

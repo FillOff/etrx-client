@@ -1,5 +1,5 @@
 {
-  "usersTableTitle": "Таблица пользователей",
+  "usersTableTitle": "Обучающиеся",
   "tableHeaders": {
     "id": "ID",
     "handle": "Хендл",
@@ -7,16 +7,17 @@
     "lastName": "Фамилия",
     "organization": "Организация",
     "city": "Город",
-    "grade": "Класс"
+    "grade": "Класс",
+    "dlId": "DL ID"
   },
   "actions": {
-    "add": "Добавить пользователя",
+    "add": "Добавить обучающегося",
     "save": "Сохранить",
     "saving": "Сохранение...",
     "delete": "Удалить",
     "clear": "Очистить",
-    "deleteConfirm": "Удалить пользователя {{handle}}?",
-    "added": "Пользователь {{handle}} добавлен.",
-    "deleted": "Пользователь {{handle}} удалён."
+    "deleteConfirm": "Удалить обучающегося {{handle}}?",
+    "added": "Обучающийся {{handle}} добавлен.",
+    "deleted": "Обучающийся {{handle}} удалён."
   }
 }

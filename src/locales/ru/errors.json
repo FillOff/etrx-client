@@ -4,13 +4,12 @@
   "signInRequired": "Требуется вход.",
   "forbidden": "Недостаточно прав.",
   "requestFailed": "Ошибка запроса: {{status}}",
-  "accountChanged": "Аккаунт изменился. Повторите запрос.",
   "syncFailed": "Ошибка синхронизации: {{status}}",
   "markSaveFailed": "Не удалось сохранить отметку: {{status}}",
   "resultsLoadFailed": "Не удалось загрузить результаты: HTTP {{status}}",
   "resultsInvalidFormat": "Сервер вернул неверный формат результатов.",
-  "userAddFailed": "Не удалось добавить пользователя: {{message}}",
-  "userDeleteFailed": "Не удалось удалить пользователя: {{message}}",
+  "userAddFailed": "Не удалось добавить обучающегося: {{message}}",
+  "userDeleteFailed": "Не удалось удалить обучающегося: {{message}}",
   "backend": {
     "invalidCredentials": "Неверный email или пароль.",
     "emailTaken": "Пользователь с таким email уже существует.",
@@ -24,6 +23,7 @@
     "passwordLowercase": "Пароль должен содержать строчную латинскую букву.",
     "passwordDigit": "Пароль должен содержать цифру.",
     "handleInvalid": "Хэндл может содержать только латинские буквы, цифры, «_», «-» и «.».",
-    "codeforcesNotLinked": "Хэндл Codeforces не привязан."
+    "codeforcesNotLinked": "Хэндл Codeforces не привязан.",
+    "emailTooLong": "Email должен быть не длиннее 20 символов."
   }
 }

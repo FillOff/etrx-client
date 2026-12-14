@@ -17,8 +17,9 @@ import {
   loginWithDlCookie,
   logout as logoutRequest,
   logoutEverywhere,
-  register,
   Session,
+  isDlAutoLoginEnabled,
+  setDlAutoLoginEnabled,
   subscribeToSession,
   getCurrentSession,
   loadSettings,
@@ -31,7 +32,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { toast } from './toast';
 import styles from './auth.module.css';
-import { authLimits, passwordPattern } from '../constants/auth-limits';
+import { authLimits } from '../constants/auth-limits';
 
 const dlLoginUrl = process.env.NEXT_PUBLIC_DL_LOGIN_URL || 'https://dl.gsu.by/';
 const dlReturnParam = process.env.NEXT_PUBLIC_DL_RETURN_PARAM || '';
@@ -80,7 +81,7 @@ const AuthContext = createContext<AuthContextValue>({
 });
 export const useAuth = () => useContext(AuthContext);
 
-type LoginMode = 'login' | 'register' | 'dl';
+type LoginMode = 'login' | 'dl';
 
 function takeDlSessionFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
@@ -98,18 +99,13 @@ export default function AuthProvider({
   children: React.ReactNode;
 }) {
   const { t } = useTranslation('account');
-  const passwordHint = t('password.hint', {
-    min: authLimits.minPasswordLength,
-    max: authLimits.maxPasswordLength,
-  });
   const [session, setSession] = useState<Session>(guest);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const router = useRouter();
-  const [mode, setMode] = useState<LoginMode>('login');
+  const [mode, setMode] = useState<LoginMode>('dl');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [repeat, setRepeat] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const sessionVersion = useRef(0);
@@ -117,11 +113,10 @@ export default function AuthProvider({
 
   const reset = useCallback(() => {
     setPassword('');
-    setRepeat('');
   }, []);
   const openLogin = useCallback(() => {
     reset();
-    setMode('login');
+    setMode('dl');
     setOpen(true);
   }, [reset]);
   const openAccount = useCallback(() => router.push('/profile'), [router]);
@@ -142,7 +137,12 @@ export default function AuthProvider({
     const start = async (): Promise<Session> => {
       if (dlSession) return loginWithDl(dlSession);
       const current = await getSession();
-      if (current.authenticated || !dlPending) return current;
+      if (current.authenticated) return current;
+      if (!dlPending) {
+        if (!isDlAutoLoginEnabled()) return current;
+        const auto = await loginWithDlCookie().catch(() => null);
+        return auto ?? current;
+      }
       const value = await loginWithDlCookie();
       setDlLoginPending(false);
       return value ?? current;
@@ -174,7 +174,10 @@ export default function AuthProvider({
       const version = ++sessionVersion.current;
       getSession()
         .then(async (value) => {
-          if (!value.authenticated && isDlLoginPending()) {
+          if (
+            !value.authenticated &&
+            (isDlLoginPending() || isDlAutoLoginEnabled())
+          ) {
             const dl = await loginWithDlCookie().catch(() => null);
             if (dl) {
               setDlLoginPending(false);
@@ -217,12 +220,13 @@ export default function AuthProvider({
     sessionVersion.current++;
     try {
       try {
-        await flushFilters(session.handle);
+        await flushFilters(session.userId);
       } catch {
         toast.error(t('login.flushFailed'));
         return;
       }
       await (everywhere ? logoutEverywhere() : logoutRequest());
+      setDlAutoLoginEnabled(false);
       setSession(guest);
       reset();
     } catch (err) {
@@ -249,10 +253,8 @@ export default function AuthProvider({
         }
         setDlLoginPending(false);
         value = dl;
-      } else if (selected === 'register') {
-        if (password !== repeat) throw new Error(t('password.mismatch'));
-        value = await register(email.trim(), password);
       } else value = await login(email.trim(), password);
+      setDlAutoLoginEnabled(true);
       setSession(value);
       reset();
       setOpen(false);
@@ -274,7 +276,6 @@ export default function AuthProvider({
   const switchMode = (next: LoginMode) => {
     reset();
     setMode(next);
-    if (next === 'dl') void authenticate('dl');
   };
 
   return (
@@ -298,18 +299,13 @@ export default function AuthProvider({
             className={styles.dialog}
           >
             <h2 id="auth-title">
-              {mode === 'register'
-                ? t('login.titleRegister')
-                : mode === 'dl'
-                  ? t('login.titleDl')
-                  : t('login.titleLogin')}
+              {mode === 'dl' ? t('login.titleDl') : t('login.titleLogin')}
             </h2>
             <div className={styles.tabs} role="tablist">
               {(
                 [
-                  ['login', t('login.tabLogin')],
-                  ['register', t('login.tabRegister')],
                   ['dl', t('login.tabDl')],
+                  ['login', t('login.tabLogin')],
                 ] as const
               ).map(([value, label]) => (
                 <button
@@ -336,7 +332,7 @@ export default function AuthProvider({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
-                      maxLength={authLimits.maxEmailLength}
+                      maxLength={authLimits.maxLoginEmailLength}
                       autoComplete="username"
                       disabled={busy || loading}
                     />
@@ -346,55 +342,26 @@ export default function AuthProvider({
                     <input
                       type="password"
                       required
-                      {...(mode === 'register'
-                        ? {
-                            minLength: authLimits.minPasswordLength,
-                            pattern: passwordPattern,
-                            title: passwordHint,
-                          }
-                        : {})}
                       maxLength={authLimits.maxPasswordLength}
-                      autoComplete={
-                        mode === 'register'
-                          ? 'new-password'
-                          : 'current-password'
-                      }
+                      autoComplete="current-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       disabled={busy}
                     />
                   </label>
-                  {mode === 'register' && (
-                    <>
-                      <label>
-                        {t('login.repeat')}
-                        <input
-                          type="password"
-                          required
-                          maxLength={authLimits.maxPasswordLength}
-                          autoComplete="new-password"
-                          value={repeat}
-                          onChange={(e) => setRepeat(e.target.value)}
-                          disabled={busy}
-                        />
-                      </label>
-                      <p>{passwordHint}</p>
-                    </>
-                  )}
+                  <p>{t('login.emailHint')}</p>
                 </>
               ) : (
                 <>
-                  <p>{busy ? t('login.dlRedirect') : t('login.dlRetry')}</p>
+                  <p>{busy ? t('login.dlRedirect') : t('login.dlHint')}</p>
                 </>
               )}
               <button type="submit" disabled={busy || loading}>
                 {busy
                   ? t('login.wait')
-                  : mode === 'register'
-                    ? t('login.register')
-                    : mode === 'dl'
-                      ? t('login.loginDl')
-                      : t('login.login')}
+                  : mode === 'dl'
+                    ? t('login.loginDl')
+                    : t('login.login')}
               </button>
               <button
                 type="button"
@@ -414,7 +381,7 @@ export default function AuthProvider({
   );
 }
 
-export async function flushFilters(handle: string | null) {
-  await flushProblemPreferences(handle);
-  await flushLadderPreferences(handle);
+export async function flushFilters(owner: string | null) {
+  await flushProblemPreferences(owner);
+  await flushLadderPreferences(owner);
 }

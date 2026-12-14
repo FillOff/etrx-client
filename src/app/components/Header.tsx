@@ -63,7 +63,7 @@ export default function Header() {
         </button>
 
         <button
-          onClick={() => handleNavigation('/user')}
+          onClick={() => handleNavigation('/students')}
           className={DdStyles.header_elem}
         >
           {t('header:users')}

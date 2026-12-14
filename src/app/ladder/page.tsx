@@ -36,7 +36,7 @@ async function fetchAccountLadder([url]: readonly [
 
 export default function LadderPage() {
   const { t, i18n } = useTranslation();
-  const { authenticated, handle, loading: authLoading } = useAuth();
+  const { authenticated, handle, userId, loading: authLoading } = useAuth();
   const owner = authenticated ? handle : null;
   const progress = useSWR(
     !authLoading && owner ? ['ladder-progress-sync', owner] : null,
@@ -49,7 +49,7 @@ export default function LadderPage() {
     setQueryParams,
     ready: preferencesReady,
   } = useProblemPreferences(
-    authenticated ? handle : null,
+    authenticated ? userId : null,
     authLoading,
     ladderPreferencesStore,
   );
@@ -386,11 +386,9 @@ export default function LadderPage() {
 
         <div className="flex-1 w-full min-w-0">
           <h1>{t('header:ladder')}</h1>
-          {(!preferencesReady ||
-            levels.isLoading ||
-            ratings.isLoading ||
-            difficulties.isLoading ||
-            ladder.isLoading) && <p role="status">{t('ladder:loading')}</p>}
+          {(!preferencesReady || levels.isLoading || ladder.isLoading) && (
+            <p role="status">{t('ladder:loading')}</p>
+          )}
           {levels.data?.length === 0 && <p>{t('ladder:noLevels')}</p>}
           {Boolean(levels.data?.length) && !division && (
             <div className="text-center py-10">{t('ladder:noData')}</div>

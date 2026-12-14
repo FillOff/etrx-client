@@ -5,7 +5,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/app/components/auth-provider';
 import { apiFetch } from '@/app/services/auth';
 
-export type FilterPage = 'contests' | 'protocol' | 'results' | 'users';
+export type FilterPage =
+  'contests' | 'protocol' | 'results' | 'users' | 'ranklist';
 type Filters = Record<string, string>;
 
 const saveDelayMs = 600;
