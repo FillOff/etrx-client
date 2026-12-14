@@ -1,8 +1,7 @@
 'use client';
 import { apiFetch } from './auth';
 
-
-import { User } from '../models/User';
+import { NewUser } from '../models/User';
 
 // While it does not utilize any paging, should have params for it for the future...
 export class GetUsersArgs {
@@ -29,7 +28,7 @@ export async function getUser(handle: string) {
   });
 }
 
-export async function createUser(user: User) {
+export async function createUser(user: NewUser) {
   return await apiFetch(`/api/users`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -39,11 +38,8 @@ export async function createUser(user: User) {
 }
 
 export async function deleteUser(handle: string) {
-  return await apiFetch(
-    `/api/users/${encodeURIComponent(handle)}`,
-    {
-      method: 'DELETE',
-      redirect: 'error',
-    },
-  );
+  return await apiFetch(`/api/users/${encodeURIComponent(handle)}`, {
+    method: 'DELETE',
+    redirect: 'error',
+  });
 }

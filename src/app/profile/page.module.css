@@ -147,8 +147,6 @@
   margin-top: 6px;
 }
 
-
-
 .sessions {
   display: grid;
   gap: 8px;
@@ -193,4 +191,53 @@
     grid-template-columns: 1fr;
     gap: 6px;
   }
+}
+
+.combo {
+  position: relative;
+}
+
+.comboList {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--background);
+  border: 1px solid var(--background-shade1);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+
+.comboOption {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--foreground);
+}
+
+.comboOption[aria-selected='true'],
+.comboOption:hover {
+  background: var(--background-shade);
+}
+
+.comboMeta {
+  color: var(--foreground-shade);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.comboEmpty {
+  padding: 8px 10px;
+  color: var(--foreground-shade);
 }

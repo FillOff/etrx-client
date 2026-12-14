@@ -45,6 +45,7 @@ function ProblemClientPage() {
   const {
     authenticated,
     handle,
+    userId,
     loading: authLoading,
     openLogin,
     openAccount,
@@ -80,7 +81,7 @@ function ProblemClientPage() {
     searchParams,
     setQueryParams,
     ready: preferencesReady,
-  } = useProblemPreferences(owner, authLoading);
+  } = useProblemPreferences(authenticated ? userId : null, authLoading);
 
   const filters = useMemo(() => {
     const getNum = (key: string) => {

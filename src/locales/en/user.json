@@ -1,5 +1,5 @@
 {
-  "usersTableTitle": "Users Table",
+  "usersTableTitle": "Students",
   "tableHeaders": {
     "id": "ID",
     "handle": "Handle",
@@ -7,16 +7,17 @@
     "lastName": "Last Name",
     "organization": "Organization",
     "city": "City",
-    "grade": "Grade"
+    "grade": "Grade",
+    "dlId": "DL ID"
   },
   "actions": {
-    "add": "Add user",
+    "add": "Add student",
     "save": "Save",
     "saving": "Saving...",
     "delete": "Delete",
     "clear": "Clear",
-    "deleteConfirm": "Delete user {{handle}}?",
-    "added": "User {{handle}} added.",
-    "deleted": "User {{handle}} deleted."
+    "deleteConfirm": "Delete student {{handle}}?",
+    "added": "Student {{handle}} added.",
+    "deleted": "Student {{handle}} deleted."
   }
 }
