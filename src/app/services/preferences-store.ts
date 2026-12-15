@@ -27,15 +27,19 @@ export function createPreferencesStore(
     for (const [key, value] of Object.entries(filters)) {
       if (!value || !preferenceKeys.includes(key)) continue;
       if (multipleKeys.includes(key)) {
+        let parsed = false;
         try {
           const values: unknown = JSON.parse(value);
-          if (Array.isArray(values))
+          if (Array.isArray(values)) {
+            parsed = true;
             for (const item of values) {
               if (typeof item === 'string') params.append(key, item);
             }
+          }
         } catch {
-          /* Ignore invalid saved multi-select values. */
+          /* Older single-value preferences are stored as plain values. */
         }
+        if (!parsed) params.append(key, value);
       } else params.set(key, value);
     }
   }

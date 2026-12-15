@@ -118,11 +118,20 @@
 }
 
 @media (max-width: 900px) {
-  .dropdown {
-    visibility: hidden;
-  }
+  .header_elem_static,
   .header_elem {
-    display: none;
+    min-width: 0;
+    min-height: 32px;
+    padding: 6px 8px;
+    margin: 4px 4px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  .dropdown_elem {
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: 16px;
   }
 }
 

@@ -6,7 +6,7 @@ export const ladderPreferencesStore = createPreferencesStore(
   'ladderPreferences',
   '/api/ladder/preferences',
   ['division', 'difficulty', 'rating', 'tags'],
-  ['tags'],
+  ['tags', 'rating'],
   true,
 );
 export const { flushPreferences: flushLadderPreferences } =

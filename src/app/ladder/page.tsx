@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import useSWRInfinite from 'swr/infinite';
+import Link from 'next/link';
 import { useProblemPreferences } from '@/hooks/useProblemPreferences';
 import { ladderPreferencesStore } from '../services/ladder-preferences';
 import { useAuth } from '../components/auth-provider';
@@ -10,17 +11,23 @@ import { syncProgress } from '../services/problems';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
 import {
+  allDivisionsValue,
+  divisionLabel,
+  divisionOrder,
   fetchLadderData,
   Ladder,
   ladderApi,
+  ladderDefaultDivision,
+  ladderDefaultRating,
   LadderLevel,
+  participantReportHref,
   problemUrl,
-  participantReportUrl,
 } from '../services/ladder';
 import styles from './page.module.css';
 import progressStyles from '../problem/progress.module.css';
 import sidebarStyles from '../components/filter-sidebar.module.css';
 import { CollapsibleGrid } from '../components/filter-sidebar';
+import RatingMultiSelect from '../components/rating-multiselect';
 import { useErrorToast } from '../components/toast';
 import { useFilterPanelCollapsed } from '../services/ui-settings';
 
@@ -33,6 +40,14 @@ async function fetchAccountLadder([url]: readonly [
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }
+
+function sameValues(left: string[], right: string[]) {
+  if (left.length !== right.length) return false;
+  const sortedLeft = [...left].sort();
+  const sortedRight = [...right].sort();
+  return sortedLeft.every((value, index) => value === sortedRight[index]);
+}
+
 
 export default function LadderPage() {
   const { t, i18n } = useTranslation();
@@ -56,24 +71,40 @@ export default function LadderPage() {
   const division = params.get('division') || '';
   const difficulty = params.get('difficulty') || '';
   const selectedTags = params.getAll('tags');
-  const rating = params.get('rating') || '';
+  const selectedRatings = params.getAll('rating').filter(Boolean);
   const selectedTagsKey = selectedTags.join('\n');
+  const selectedRatingsKey = selectedRatings.join('\n');
   const [isFiltersCollapsed, setIsFiltersCollapsed, filterShellClassName] =
     useFilterPanelCollapsed('ladder');
+  const [showTags, setShowTags] = useState(false);
+  const [startOffset, setStartOffset] = useState(0);
+  const [showAll, setShowAll] = useState(false);
   const [draft, setDraft] = useState({
     division,
-    rating,
+    rating: selectedRatings,
     difficulty,
     tags: selectedTags,
   });
   useEffect(() => {
     setDraft({
       division,
-      rating,
+      rating: selectedRatingsKey ? selectedRatingsKey.split('\n') : [],
       difficulty,
       tags: selectedTagsKey ? selectedTagsKey.split('\n') : [],
     });
-  }, [division, rating, difficulty, selectedTagsKey]);
+  }, [division, selectedRatingsKey, difficulty, selectedTagsKey]);
+
+  // Guests and users without saved ladder preferences start at division 4 / rating 800.
+  useEffect(() => {
+    if (!preferencesReady || division) return;
+    setQueryParams({
+      division: ladderDefaultDivision,
+      rating: [String(ladderDefaultRating)],
+      difficulty: null,
+      tags: null,
+    });
+  }, [preferencesReady, division, setQueryParams]);
+
   const ratingQuery = new URLSearchParams({ division: draft.division });
   const ratings = useSWR(
     preferencesReady && draft.division
@@ -82,28 +113,35 @@ export default function LadderPage() {
     fetchLadderData<number[]>,
   );
   useEffect(() => {
+    if (!preferencesReady || !ratings.data) return;
+    const invalid = draft.rating.some(
+      (value) => !ratings.data!.includes(Number(value)),
+    );
+    if (!invalid) return;
+    const valid = draft.rating.filter((value) =>
+      ratings.data!.includes(Number(value)),
+    );
+    setDraft((current) => ({ ...current, rating: valid }));
     if (
-      preferencesReady &&
-      ratings.data &&
-      draft.rating &&
-      !ratings.data.includes(Number(draft.rating))
-    ) {
-      setDraft((value) => ({ ...value, rating: '', tags: [] }));
-      if (draft.division === division && draft.rating === rating)
-        setQueryParams({ rating: null });
-    }
+      draft.division === division &&
+      sameValues(
+        draft.rating,
+        selectedRatingsKey ? selectedRatingsKey.split('\n') : [],
+      )
+    )
+      setQueryParams({ rating: valid.length > 0 ? valid : null });
   }, [
     preferencesReady,
     ratings.data,
     draft.rating,
     draft.division,
     division,
-    rating,
+    selectedRatingsKey,
     setQueryParams,
   ]);
   const levels = useSWR(ladderApi + '/levels', fetchLadderData<LadderLevel[]>);
   const difficultyQuery = new URLSearchParams({ division: draft.division });
-  if (draft.rating) difficultyQuery.set('rating', draft.rating);
+  for (const rating of draft.rating) difficultyQuery.append('rating', rating);
   const difficulties = useSWR(
     preferencesReady && draft.division
       ? ladderApi + '/difficulties?' + difficultyQuery
@@ -117,10 +155,13 @@ export default function LadderPage() {
       draft.difficulty &&
       !difficulties.data.includes(Number(draft.difficulty))
     ) {
-      setDraft((value) => ({ ...value, difficulty: '', tags: [] }));
+      setDraft((current) => ({ ...current, difficulty: '' }));
       if (
         draft.division === division &&
-        draft.rating === rating &&
+        sameValues(
+          draft.rating,
+          selectedRatingsKey ? selectedRatingsKey.split('\n') : [],
+        ) &&
         draft.difficulty === difficulty
       )
         setQueryParams({ difficulty: null });
@@ -132,13 +173,17 @@ export default function LadderPage() {
     draft.division,
     draft.rating,
     division,
-    rating,
+    selectedRatingsKey,
     difficulty,
     setQueryParams,
   ]);
   const query = new URLSearchParams(params.toString());
   query.set('lang', i18n.language || 'ru');
   const selection = query.toString();
+  useEffect(() => {
+    setStartOffset(0);
+    setShowAll(false);
+  }, [selection, owner]);
   const ladder = useSWRInfinite(
     (page, previous: Ladder | null) => {
       if (
@@ -149,7 +194,7 @@ export default function LadderPage() {
       )
         return null;
       const pageQuery = new URLSearchParams(selection);
-      pageQuery.set('groupOffset', String(page * 8));
+      pageQuery.set('groupOffset', String(startOffset + page * 8));
       pageQuery.set('groupLimit', '8');
       pageQuery.set('includeProblems', 'false');
       return [ladderApi + '?' + pageQuery, owner, progressRevision] as const;
@@ -157,28 +202,58 @@ export default function LadderPage() {
     fetchAccountLadder,
     { revalidateFirstPage: false, persistSize: false },
   );
+  const defaulting = preferencesReady && !division;
   const firstPage = ladder.data?.[0];
   const groups = ladder.data?.flatMap((page) => page.groups) || [];
+  const totalGroups = firstPage?.totalGroups ?? 0;
+  const allQuery = new URLSearchParams(selection);
+  allQuery.set('groupOffset', '0');
+  allQuery.set('groupLimit', String(Math.min(Math.max(totalGroups, 1), 1_000_000)));
+  allQuery.set('includeProblems', 'false');
+  const all = useSWR(
+    showAll && firstPage
+      ? ([ladderApi + '?' + allQuery, owner, progressRevision] as const)
+      : null,
+    fetchAccountLadder,
+  );
+  const visibleGroups = showAll ? all.data?.groups ?? [] : groups;
+  const visibleStartOffset = showAll ? 0 : startOffset;
   const loadingMore =
     ladder.isValidating ||
     Boolean(ladder.data && !ladder.data[ladder.size - 1]);
-  const divisions = [...new Set(levels.data?.map((level) => level.division))];
+  const nextWindowOffset = startOffset + groups.length;
+  const hasMoreGroups = nextWindowOffset < totalGroups;
+  const canLoadAll = totalGroups > groups.length || startOffset > 0;
+  const allLoading = showAll && !all.data && !all.error;
+  const knownDivisions = new Set(levels.data?.map((level) => level.division));
+  const divisionOptions = [
+    ...divisionOrder.filter(
+      (value) => value === allDivisionsValue || knownDivisions.has(value),
+    ),
+    ...[...knownDivisions].filter((value) => !divisionOrder.includes(value)),
+  ];
 
   const draftMatchesApplied =
     draft.division === division &&
-    draft.rating === rating &&
-    draft.difficulty === difficulty;
+    draft.difficulty === difficulty &&
+    sameValues(draft.rating, selectedRatings);
 
-  function changeDraft(
-    key: 'division' | 'rating' | 'difficulty',
-    value: string,
-  ) {
+  function changeDivision(value: string) {
     setDraft((current) => ({
       ...current,
-      [key]: value,
-      tags: [],
-      ...(key === 'division' ? { rating: '', difficulty: '' } : {}),
+      division: value,
+      rating: [],
+      difficulty: '',
+      tags: current.tags,
     }));
+  }
+
+  function changeRating(value: string[]) {
+    setDraft((current) => ({ ...current, rating: value }));
+  }
+
+  function changeDifficulty(value: string) {
+    setDraft((current) => ({ ...current, difficulty: value }));
   }
 
   function toggleTag(tag: string) {
@@ -192,21 +267,53 @@ export default function LadderPage() {
 
   function applyFilters() {
     setQueryParams({
-      division: draft.division || null,
-      rating: draft.rating || null,
+      division: draft.division || ladderDefaultDivision,
+      rating: draft.rating.length > 0 ? draft.rating : null,
       difficulty: draft.difficulty || null,
       tags: draft.tags.length > 0 ? draft.tags : null,
     });
   }
 
   function resetFilters() {
-    setDraft({ division: '', rating: '', difficulty: '', tags: [] });
+    setDraft({
+      division: ladderDefaultDivision,
+      rating: [String(ladderDefaultRating)],
+      difficulty: '',
+      tags: [],
+    });
+    setShowTags(false);
     setQueryParams({
-      division: null,
-      rating: null,
+      division: ladderDefaultDivision,
+      rating: [String(ladderDefaultRating)],
       difficulty: null,
       tags: null,
     });
+  }
+
+  function loadNextWindow() {
+    const nextOffset = startOffset + groups.length;
+    if (nextOffset >= totalGroups) return;
+    setShowAll(false);
+    setStartOffset(nextOffset);
+    ladder.setSize(1);
+  }
+
+  function loadPreviousWindow() {
+    if (startOffset === 0) return;
+    setShowAll(false);
+    setStartOffset(Math.max(0, startOffset - 8));
+    ladder.setSize(1);
+  }
+
+  function loadFirstWindow() {
+    setShowAll(false);
+    setStartOffset(0);
+    ladder.setSize(1);
+  }
+
+  function loadAllGroups() {
+    if (!firstPage) return;
+    setShowAll(true);
   }
 
   const progressFailed =
@@ -221,7 +328,11 @@ export default function LadderPage() {
     },
   });
   useErrorToast(
-    levels.error ?? ratings.error ?? difficulties.error ?? ladder.error,
+    levels.error ??
+      ratings.error ??
+      difficulties.error ??
+      ladder.error ??
+      all.error,
     {
       message: t('ladder:error'),
       action: {
@@ -233,7 +344,9 @@ export default function LadderPage() {
               ? ratings.mutate()
               : difficulties.error
                 ? difficulties.mutate()
-                : ladder.mutate()),
+                : all.error
+                  ? all.mutate()
+                  : ladder.mutate()),
       },
     },
   );
@@ -255,11 +368,16 @@ export default function LadderPage() {
                   <select
                     className={sidebarStyles.inputText}
                     value={draft.division}
-                    onChange={(e) => changeDraft('division', e.target.value)}
+                    onChange={(e) => changeDivision(e.target.value)}
                   >
-                    <option value="">{t('ladder:choose')}</option>
-                    {divisions.map((value) => (
-                      <option key={value}>{value}</option>
+                    {divisionOptions.map((value) => (
+                      <option key={value} value={value}>
+                        {divisionLabel(
+                          value,
+                          t('ladder:allDivisions'),
+                          t('ladder:noDivision'),
+                        )}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -270,28 +388,23 @@ export default function LadderPage() {
                 )}
               </div>
               <div className={sidebarStyles.section}>
-                <label className={styles.field}>
+                <div className={styles.field}>
                   <span className={sidebarStyles.title}>
                     {t('problem:tableHeaders.rating')}
                   </span>
-                  <select
-                    className={sidebarStyles.inputText}
+                  <RatingMultiSelect
+                    options={ratings.data || []}
+                    value={draft.rating}
+                    onChange={changeRating}
                     disabled={
                       !draft.division ||
                       ratings.isLoading ||
                       Boolean(ratings.error)
                     }
-                    value={draft.rating}
-                    onChange={(e) => changeDraft('rating', e.target.value)}
-                  >
-                    <option value="">{t('ladder:anyRating')}</option>
-                    {ratings.data?.map((value) => (
-                      <option key={value} value={value}>
-                        {value || t('ladder:noRating')}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    anyLabel={t('ladder:anyRating')}
+                    noRatingLabel={t('ladder:noRating')}
+                  />
+                </div>
               </div>
               <div className={sidebarStyles.section}>
                 <label className={styles.field}>
@@ -306,7 +419,7 @@ export default function LadderPage() {
                       Boolean(difficulties.error)
                     }
                     value={draft.difficulty}
-                    onChange={(e) => changeDraft('difficulty', e.target.value)}
+                    onChange={(e) => changeDifficulty(e.target.value)}
                   >
                     <option value="">{t('ladder:anyDifficulty')}</option>
                     {difficulties.data?.map((value) => (
@@ -320,33 +433,52 @@ export default function LadderPage() {
                   <div className={sidebarStyles.title}>
                     {t('problem:filters.tags')}
                   </div>
-                  <CollapsibleGrid
-                    items={firstPage.availableTags.map((tag) => tag.name)}
-                    columns={2}
-                    className={sidebarStyles.tagGrid}
-                    renderItem={(name) => {
-                      const tag = firstPage.availableTags.find(
-                        (value) => value.name === name,
-                      );
-                      const label = `${name} (${tag?.priority ?? ''})`;
-                      return (
-                        <label
-                          key={name}
-                          className={sidebarStyles.gridItem}
-                          title={label}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={draft.tags.includes(name)}
-                            onChange={() => toggleTag(name)}
-                          />
-                          <span>{label}</span>
-                        </label>
-                      );
-                    }}
-                    expandLabel={t('problem:filters.showAll')}
-                    collapseLabel={t('problem:filters.collapse')}
-                  />
+                  <button
+                    type="button"
+                    className={styles.tagsToggle}
+                    aria-expanded={showTags}
+                    onClick={() => setShowTags((current) => !current)}
+                  >
+                    <span>
+                      {showTags
+                        ? t('ladder:hideTags')
+                        : t('ladder:showTags')}
+                    </span>
+                    {draft.tags.length > 0 && (
+                      <span className={styles.tagsCount}>
+                        {draft.tags.length}
+                      </span>
+                    )}
+                  </button>
+                  {showTags && (
+                    <CollapsibleGrid
+                      items={firstPage.availableTags.map((tag) => tag.name)}
+                      columns={2}
+                      className={sidebarStyles.tagGrid}
+                      renderItem={(name) => {
+                        const tag = firstPage.availableTags.find(
+                          (value) => value.name === name,
+                        );
+                        const label = `${name} (${tag?.priority ?? ''})`;
+                        return (
+                          <label
+                            key={name}
+                            className={sidebarStyles.gridItem}
+                            title={label}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={draft.tags.includes(name)}
+                              onChange={() => toggleTag(name)}
+                            />
+                            <span>{label}</span>
+                          </label>
+                        );
+                      }}
+                      expandLabel={t('problem:filters.showAll')}
+                      collapseLabel={t('problem:filters.collapse')}
+                    />
+                  )}
                 </div>
               )}
             </fieldset>
@@ -386,45 +518,115 @@ export default function LadderPage() {
 
         <div className="flex-1 w-full min-w-0">
           <h1>{t('header:ladder')}</h1>
-          {(!preferencesReady || levels.isLoading || ladder.isLoading) && (
-            <p role="status">{t('ladder:loading')}</p>
-          )}
+          {(!preferencesReady ||
+            defaulting ||
+            levels.isLoading ||
+            ladder.isLoading ||
+            allLoading) && <p role="status">{t('ladder:loading')}</p>}
           {levels.data?.length === 0 && <p>{t('ladder:noLevels')}</p>}
-          {Boolean(levels.data?.length) && !division && (
+          {Boolean(levels.data?.length) && !division && !defaulting && (
             <div className="text-center py-10">{t('ladder:noData')}</div>
           )}
           {preferencesReady && firstPage && (
             <>
               <p className={styles.stats}>
-                <a
+                <Link
                   className="actionButton"
-                  href={participantReportUrl(selection)}
+                  href={participantReportHref(selection)}
                   target="_blank"
                   rel="noreferrer"
                 >
                   {t('ladder:statistics')}
-                </a>
+                </Link>
               </p>
-              {groups.length === 0 && <p>{t('ladder:empty')}</p>}
-              {groups.map((group, index) => (
+              {!showAll && groups.length === 0 && !loadingMore && (
+                <p>{t('ladder:empty')}</p>
+              )}
+              {visibleGroups.length > 0 && (
+                <section className={styles.topicsBox}>
+                  <h2 className={styles.topicsTitle}>
+                    {t('ladder:topicsTitle')}
+                  </h2>
+                  <ul className={styles.topicsList}>
+                    {visibleGroups.map((group) => (
+                      <li
+                        key={visibleStartOffset + JSON.stringify(group.tags)}
+                        className={styles.topicItem}
+                        title={t('ladder:topicTasksHint', {
+                          count: group.problemCount,
+                        })}
+                      >
+                        {group.tags.join(' + ') || t('ladder:noTags')}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {visibleGroups.map((group, index) => (
                 <ProblemGroup
-                  key={owner + ':' + selection + JSON.stringify(group.tags)}
+                  key={
+                    owner +
+                    ':' +
+                    selection +
+                    JSON.stringify(group.tags)
+                  }
                   group={group}
                   selection={selection}
-                  index={index}
+                  groupOffset={visibleStartOffset + index}
                   owner={owner}
                   progressRevision={progressRevision}
                 />
               ))}
-              {groups.length < (firstPage.totalGroups || 0) && (
-                <button
-                  className={styles.loadMore}
-                  type="button"
-                  disabled={loadingMore}
-                  onClick={() => void ladder.setSize(ladder.size + 1)}
-                >
-                  {loadingMore ? t('ladder:loading') : t('ladder:loadMore')}
-                </button>
+              {totalGroups > 8 && (
+                <div className={styles.loadControls}>
+                  <button
+                    className={styles.loadMore}
+                    type="button"
+                    disabled={startOffset === 0 && !showAll}
+                    onClick={loadFirstWindow}
+                  >
+                    {t('ladder:loadFirstEight')}
+                  </button>
+                  <button
+                    className={styles.loadMore}
+                    type="button"
+                    disabled={startOffset === 0}
+                    onClick={loadPreviousWindow}
+                  >
+                    {t('ladder:loadPreviousEight')}
+                  </button>
+                  {!showAll && hasMoreGroups && (
+                    <>
+                      <button
+                        className={styles.loadMore}
+                        type="button"
+                        disabled={loadingMore}
+                        onClick={() => void ladder.setSize(ladder.size + 1)}
+                      >
+                        {loadingMore
+                          ? t('ladder:loading')
+                          : t('ladder:loadMore')}
+                      </button>
+                      <button
+                        className={styles.loadMore}
+                        type="button"
+                        disabled={loadingMore}
+                        onClick={loadNextWindow}
+                      >
+                        {t('ladder:loadNextEight')}
+                      </button>
+                    </>
+                  )}
+                  {!showAll && canLoadAll && (
+                    <button
+                      className={styles.loadMore}
+                      type="button"
+                      onClick={loadAllGroups}
+                    >
+                      {t('ladder:loadAll')}
+                    </button>
+                  )}
+                </div>
               )}
             </>
           )}
@@ -437,20 +639,20 @@ export default function LadderPage() {
 function ProblemGroup({
   group,
   selection,
-  index,
+  groupOffset,
   owner,
   progressRevision,
 }: {
   group: Ladder['groups'][number];
   selection: string;
-  index: number;
+  groupOffset: number;
   owner: string | null;
   progressRevision: string | null;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const query = new URLSearchParams(selection);
-  query.set('groupOffset', String(index));
+  query.set('groupOffset', String(groupOffset));
   query.set('groupLimit', '1');
   query.set('includeProblems', 'true');
   const { data, error, isLoading, mutate } = useSWR(
@@ -501,14 +703,14 @@ function ProblemGroup({
       {open && (
         <>
           <p className={styles.stats}>
-            <a
+            <Link
               className="actionButton"
-              href={participantReportUrl(selection, group.tags)}
+              href={participantReportHref(selection, group.tags)}
               target="_blank"
               rel="noreferrer"
             >
               {t('ladder:branchStatistics')}
-            </a>
+            </Link>
           </p>
           {isLoading && <p role="status">{t('ladder:loading')}</p>}
           {data && (
