@@ -5,6 +5,27 @@
   "author": "Author",
   "updates": [
     {
+      "date": "15.12.2026",
+      "author": "Кравченко Артём",
+      "items": [
+        {
+          "type": "Added",
+          "details": [
+            "Participant solutions reports with tag-based tables and solved/failed marks",
+            "Multi-rating selection, the \"All\" division and pagination in the task ladder",
+            "Compact topics list and collapsible tags"
+          ]
+        },
+        {
+          "type": "Reworked/Changed",
+          "details": [
+            "Selected tags are preserved when filters change",
+            "Responsive site header when zooming"
+          ]
+        }
+      ]
+    },
+    {
       "date": "14.12.2026",
       "author": "Александр",
       "items": [
