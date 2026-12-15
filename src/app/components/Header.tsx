@@ -41,7 +41,7 @@ export default function Header() {
       key={i18n.language}
       className="flex items-center sticky top-0 z-50 w-full min-h-16 flex-wrap bg-main"
     >
-      <div className="flex flex-wrap items-center w-fit">
+      <div className="flex flex-1 flex-wrap items-center min-w-0">
         <h1
           className={`${DdStyles.header_elem_static} select-none bg-main-light font-bold italic text-[28px]`}
         >
@@ -113,7 +113,7 @@ export default function Header() {
         </button>
       </div>
 
-      <div className="flex items-center gap-4 ml-auto mr-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-4 ml-auto mr-2 py-1">
         <div className="flex flex-col items-left text-xs text-white">
           <div>Version: {process.env.NEXT_PUBLIC_VERSION}</div>
         </div>
