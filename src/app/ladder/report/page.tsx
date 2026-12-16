@@ -453,6 +453,9 @@ function ReportClientPage() {
                       <th className={styles.classHeader}>
                         {t('ladder:reportClass')}
                       </th>
+                      <th className={styles.logHeader}>
+                        {t('ladder:reportLog')}
+                      </th>
                       <th
                         className={styles.countHeader}
                         title={t('ladder:reportSolvedHint')}
@@ -509,6 +512,9 @@ function ReportClientPage() {
                             </a>
                           </th>
                           <td className={styles.classCell}>
+                            {row.grade > 0 ? row.grade : '—'}
+                          </td>
+                          <td className={styles.logCell}>
                             <Link
                               className={styles.logLink}
                               href={participantProtocolHref(
@@ -521,11 +527,6 @@ function ReportClientPage() {
                             >
                               {t('ladder:reportLog')}
                             </Link>
-                            {row.grade > 0 && (
-                              <span className={styles.gradeValue}>
-                                {row.grade}
-                              </span>
-                            )}
                           </td>
                           <td className={styles.countCell}>{row.solvedCount}</td>
                           <td className={styles.countCell}>
