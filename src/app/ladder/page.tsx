@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import useSWRInfinite from 'swr/infinite';
 import Link from 'next/link';
 import { useProblemPreferences } from '@/hooks/useProblemPreferences';
@@ -15,6 +15,7 @@ import {
   divisionLabel,
   divisionOrder,
   fetchLadderData,
+  formatRatingSelection,
   Ladder,
   ladderApi,
   ladderDefaultDivision,
@@ -48,6 +49,8 @@ function sameValues(left: string[], right: string[]) {
   return sortedLeft.every((value, index) => value === sortedRight[index]);
 }
 
+const navigationDivisions = ['Div4', 'Div3', 'Div2', 'Div1'] as const;
+
 
 export default function LadderPage() {
   const { t, i18n } = useTranslation();
@@ -74,6 +77,12 @@ export default function LadderPage() {
   const selectedRatings = params.getAll('rating').filter(Boolean);
   const selectedTagsKey = selectedTags.join('\n');
   const selectedRatingsKey = selectedRatings.join('\n');
+  const selectedRatingNumbers = selectedRatingsKey
+    ? selectedRatingsKey
+        .split('\n')
+        .map(Number)
+        .filter(Number.isFinite)
+    : [];
   const [isFiltersCollapsed, setIsFiltersCollapsed, filterShellClassName] =
     useFilterPanelCollapsed('ladder');
   const [showTags, setShowTags] = useState(false);
@@ -140,6 +149,22 @@ export default function LadderPage() {
     setQueryParams,
   ]);
   const levels = useSWR(ladderApi + '/levels', fetchLadderData<LadderLevel[]>);
+  const navigationUrls = preferencesReady
+    ? [allDivisionsValue, ...navigationDivisions].map(
+        (value) =>
+          `${ladderApi}/ratings?${new URLSearchParams({ division: value })}`,
+      )
+    : null;
+  const navigationKey = navigationUrls
+    ? JSON.stringify(['ladder-navigation-ratings', ...navigationUrls])
+    : null;
+  const navigationRatings = useSWR<number[][]>(
+    navigationKey,
+    async (key: string) => {
+      const [, ...urls] = JSON.parse(key) as string[];
+      return Promise.all(urls.map((url) => fetchLadderData<number[]>(url)));
+    },
+  );
   const difficultyQuery = new URLSearchParams({ division: draft.division });
   for (const rating of draft.rating) difficultyQuery.append('rating', rating);
   const difficulties = useSWR(
@@ -233,10 +258,110 @@ export default function LadderPage() {
     ...[...knownDivisions].filter((value) => !divisionOrder.includes(value)),
   ];
 
+  const navigationStates = useMemo(() => {
+    if (!navigationRatings.data) return [];
+    const [allRatings, ...divisionRatings] = navigationRatings.data;
+    const availableInDivision = new Map<string, Set<number>>(
+      navigationDivisions.map((name, index) => [
+        name,
+        new Set(divisionRatings[index] ?? []),
+      ]),
+    );
+    const states: { division: string; rating: number }[] = [];
+    for (const rating of [...new Set(allRatings)].sort(
+      (left, right) => left - right,
+    )) {
+      for (const name of [...navigationDivisions, allDivisionsValue]) {
+        if (name === allDivisionsValue || availableInDivision.get(name)?.has(rating))
+          states.push({ division: name, rating });
+      }
+    }
+    return states;
+  }, [navigationRatings.data]);
+
+  const selectedRatingValues = selectedRatingsKey
+    ? selectedRatingsKey.split('\n').map(Number).filter(Number.isFinite)
+    : [];
+
+  const currentNavigationIndex =
+    navigationStates.length === 0 || selectedRatingValues.length !== 1
+      ? -1
+      : navigationStates.findIndex(
+          (state) =>
+            state.rating === selectedRatingValues[0] &&
+            state.division === division,
+        );
+
+  const navigationTargets = (() => {
+    if (navigationStates.length === 0) return { previous: null, next: null };
+    if (currentNavigationIndex >= 0) {
+      return {
+        previous: navigationStates[currentNavigationIndex - 1] ?? null,
+        next: navigationStates[currentNavigationIndex + 1] ?? null,
+      };
+    }
+    if (selectedRatingValues.length === 0) {
+      return {
+        previous: navigationStates[navigationStates.length - 1],
+        next: navigationStates[0],
+      };
+    }
+    if (selectedRatingValues.length === 1) {
+      const rating = selectedRatingValues[0];
+      const sameRating = navigationStates.filter(
+        (state) => state.rating === rating,
+      );
+      return {
+        previous:
+          sameRating[sameRating.length - 1] ??
+          [...navigationStates].reverse().find((state) => state.rating < rating) ??
+          null,
+        next:
+          sameRating[0] ??
+          navigationStates.find((state) => state.rating > rating) ??
+          null,
+      };
+    }
+    const minRating = Math.min(...selectedRatingValues);
+    const maxRating = Math.max(...selectedRatingValues);
+    return {
+      previous:
+        [...navigationStates].reverse().find((state) => state.rating < minRating) ??
+        null,
+      next:
+        navigationStates.find((state) => state.rating > maxRating) ?? null,
+    };
+  })();
+
+  function navigateToLevel(target: { division: string; rating: number } | null) {
+    if (!target) return;
+    setQueryParams({
+      division: target.division,
+      rating: [String(target.rating)],
+    });
+  }
+
   const draftMatchesApplied =
     draft.division === division &&
     draft.difficulty === difficulty &&
     sameValues(draft.rating, selectedRatings);
+
+  const divisionSummary = division
+    ? divisionLabel(
+        division,
+        t('ladder:allDivisions'),
+        t('ladder:noDivision'),
+      )
+    : '';
+  const ratingSummary =
+    selectedRatingNumbers.length > 0
+      ? formatRatingSelection(selectedRatingNumbers, t('ladder:noRating'))
+      : t('ladder:anyRating');
+
+  const levelTitle = (target: { division: string; rating: number } | null) =>
+    target
+      ? `${divisionLabel(target.division, t('ladder:allDivisions'), t('ladder:noDivision'))} · ${target.rating}`
+      : '';
 
   function changeDivision(value: string) {
     setDraft((current) => ({
@@ -516,8 +641,52 @@ export default function LadderPage() {
           </button>
         </div>
 
-        <div className="flex-1 w-full min-w-0">
-          <h1>{t('header:ladder')}</h1>
+        <div
+          className={`flex-1 w-full min-w-0 ${isFiltersCollapsed ? styles.contentCollapsed : ''}`}
+        >
+          <div className={styles.ladderHeader}>
+            <div className={styles.titleGroup}>
+              <h1>{t('header:ladder')}</h1>
+              {division && preferencesReady && (
+                <div
+                  className={`${styles.summaryBadges} ${
+                    isFiltersCollapsed ? '' : styles.summaryBadgesHidden
+                  }`}
+                  aria-hidden={!isFiltersCollapsed}
+                >
+                  <span
+                    className={styles.summaryBadge}
+                    title={t('problem:tableHeaders.division')}
+                  >
+                    {divisionSummary}
+                  </span>
+                  <span
+                    className={styles.summaryBadge}
+                    title={t('problem:tableHeaders.rating')}
+                  >
+                    {ratingSummary}
+                  </span>
+                  {difficulty && (
+                    <span
+                      className={styles.summaryBadge}
+                      title={t('problem:tableHeaders.difficulty')}
+                    >
+                      {difficulty}
+                    </span>
+                  )}
+                  {selectedTags.length > 0 && (
+                    <span
+                      className={styles.summaryBadge}
+                      title={selectedTags.join(', ')}
+                    >
+                      {t('problem:tableHeaders.tags')}:{' '}
+                      {selectedTags.length}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
           {(!preferencesReady ||
             defaulting ||
             levels.isLoading ||
@@ -529,38 +698,220 @@ export default function LadderPage() {
           )}
           {preferencesReady && firstPage && (
             <>
-              <p className={styles.stats}>
-                <Link
-                  className="actionButton"
-                  href={participantReportHref(selection)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('ladder:statistics')}
-                </Link>
-              </p>
+              <div className={styles.toolbar}>
+                <div className={styles.toolbarLeft}>
+                  <p className={styles.stats}>
+                    <Link
+                      className={styles.reportButton}
+                      href={participantReportHref(selection)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <svg
+                        className={styles.reportIcon}
+                        viewBox="0 0 20 20"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M3 17h14M5.5 14v-4M10 14V6M14.5 14V9"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      <span>{t('ladder:statistics')}</span>
+                    </Link>
+                  </p>
+                  {division && (
+                    <div
+                      className={styles.navSwitcher}
+                      role="group"
+                      aria-label={t('ladder:levelNavigation')}
+                    >
+                      <button
+                        type="button"
+                        className={styles.navBtn}
+                        disabled={!navigationTargets.previous}
+                        title={levelTitle(navigationTargets.previous)}
+                        onClick={() =>
+                          navigateToLevel(navigationTargets.previous)
+                        }
+                      >
+                        <svg
+                          className={styles.navPrevIcon}
+                          viewBox="0 0 16 16"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M10 3.5 5.5 8l4.5 4.5"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span>{t('ladder:prevLevel')}</span>
+                      </button>
+                      <span
+                        className={styles.navDivider}
+                        aria-hidden="true"
+                      />
+                      <button
+                        type="button"
+                        className={styles.navBtn}
+                        disabled={!navigationTargets.next}
+                        title={levelTitle(navigationTargets.next)}
+                        onClick={() => navigateToLevel(navigationTargets.next)}
+                      >
+                        <span>{t('ladder:nextLevel')}</span>
+                        <svg
+                          className={styles.navNextIcon}
+                          viewBox="0 0 16 16"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M6 3.5 10.5 8 6 12.5"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {totalGroups > 8 && (
+                  <div
+                    className={styles.pagerGroup}
+                    role="group"
+                    aria-label={t('ladder:pagination')}
+                  >
+                    <button
+                      className={`${styles.pagerBtn} ${styles.pagerBtnIcon}`}
+                      type="button"
+                      disabled={startOffset === 0 && !showAll}
+                      title={t('ladder:loadFirstEight')}
+                      aria-label={t('ladder:loadFirstEight')}
+                      onClick={loadFirstWindow}
+                    >
+                      <svg
+                        className={styles.pagerPrevIcon}
+                        viewBox="0 0 16 16"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M3 3.5v9M13 3.5 8.5 8l4.5 4.5M9 3.5 4.5 8 9 12.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                    <button
+                      className={`${styles.pagerBtn} ${styles.pagerBtnIcon}`}
+                      type="button"
+                      disabled={startOffset === 0}
+                      title={t('ladder:loadPreviousEight')}
+                      aria-label={t('ladder:loadPreviousEight')}
+                      onClick={loadPreviousWindow}
+                    >
+                      <svg
+                        className={styles.pagerPrevIcon}
+                        viewBox="0 0 16 16"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M10 3.5 5.5 8l4.5 4.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                    {!showAll && (hasMoreGroups || canLoadAll) && (
+                      <span
+                        className={styles.pagerDivider}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {!showAll && hasMoreGroups && (
+                      <>
+                        <button
+                          className={styles.pagerBtn}
+                          type="button"
+                          disabled={loadingMore}
+                          title={t('ladder:loadMore')}
+                          onClick={() => void ladder.setSize(ladder.size + 1)}
+                        >
+                          {loadingMore ? (
+                            t('ladder:loading')
+                          ) : (
+                            <>
+                              <svg
+                                className={styles.pagerMoreIcon}
+                                viewBox="0 0 16 16"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  d="M8 3.5v9M3.5 8h9"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.8"
+                                  strokeLinecap="round"
+                                />
+                              </svg>
+                              <span>{t('ladder:shortLoadMore')}</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          className={styles.pagerBtn}
+                          type="button"
+                          disabled={loadingMore}
+                          title={t('ladder:loadNextEight')}
+                          onClick={loadNextWindow}
+                        >
+                          <span>{t('ladder:shortNextEight')}</span>
+                          <svg
+                            className={styles.pagerNextIcon}
+                            viewBox="0 0 16 16"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M6 3.5 10.5 8 6 12.5"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        </button>
+                      </>
+                    )}
+                    {!showAll && canLoadAll && (
+                      <button
+                        className={styles.pagerBtn}
+                        type="button"
+                        title={t('ladder:loadAll')}
+                        onClick={loadAllGroups}
+                      >
+                        {t('ladder:shortLoadAll')}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
               {!showAll && groups.length === 0 && !loadingMore && (
                 <p>{t('ladder:empty')}</p>
-              )}
-              {visibleGroups.length > 0 && (
-                <section className={styles.topicsBox}>
-                  <h2 className={styles.topicsTitle}>
-                    {t('ladder:topicsTitle')}
-                  </h2>
-                  <ul className={styles.topicsList}>
-                    {visibleGroups.map((group) => (
-                      <li
-                        key={visibleStartOffset + JSON.stringify(group.tags)}
-                        className={styles.topicItem}
-                        title={t('ladder:topicTasksHint', {
-                          count: group.problemCount,
-                        })}
-                      >
-                        {group.tags.join(' + ') || t('ladder:noTags')}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
               )}
               {visibleGroups.map((group, index) => (
                 <ProblemGroup
@@ -577,57 +928,6 @@ export default function LadderPage() {
                   progressRevision={progressRevision}
                 />
               ))}
-              {totalGroups > 8 && (
-                <div className={styles.loadControls}>
-                  <button
-                    className={styles.loadMore}
-                    type="button"
-                    disabled={startOffset === 0 && !showAll}
-                    onClick={loadFirstWindow}
-                  >
-                    {t('ladder:loadFirstEight')}
-                  </button>
-                  <button
-                    className={styles.loadMore}
-                    type="button"
-                    disabled={startOffset === 0}
-                    onClick={loadPreviousWindow}
-                  >
-                    {t('ladder:loadPreviousEight')}
-                  </button>
-                  {!showAll && hasMoreGroups && (
-                    <>
-                      <button
-                        className={styles.loadMore}
-                        type="button"
-                        disabled={loadingMore}
-                        onClick={() => void ladder.setSize(ladder.size + 1)}
-                      >
-                        {loadingMore
-                          ? t('ladder:loading')
-                          : t('ladder:loadMore')}
-                      </button>
-                      <button
-                        className={styles.loadMore}
-                        type="button"
-                        disabled={loadingMore}
-                        onClick={loadNextWindow}
-                      >
-                        {t('ladder:loadNextEight')}
-                      </button>
-                    </>
-                  )}
-                  {!showAll && canLoadAll && (
-                    <button
-                      className={styles.loadMore}
-                      type="button"
-                      onClick={loadAllGroups}
-                    >
-                      {t('ladder:loadAll')}
-                    </button>
-                  )}
-                </div>
-              )}
             </>
           )}
         </div>
@@ -671,37 +971,57 @@ function ProblemGroup({
   const failedCount = owner ? branch.failedCount : 0;
   const completed =
     branch.problemCount > 0 && solvedCount === branch.problemCount;
+  const progressPercent =
+    branch.problemCount > 0
+      ? Math.min(100, Math.round((solvedCount / branch.problemCount) * 100))
+      : 0;
   return (
     <details
-      className={styles.group}
+      className={`${styles.group} ${
+        completed
+          ? styles.groupCompleted
+          : failedCount > 0
+            ? styles.groupFailed
+            : ''
+      }`}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary
-        className={
-          completed
-            ? progressStyles.solved
-            : failedCount > 0
-              ? progressStyles.failed
-              : undefined
-        }
-      >
-        {group.tags.join(' + ') || t('ladder:noTags')} ({group.problemCount})
+      <summary>
+        <span className={styles.groupHeading}>
+          <span className={styles.groupName}>
+            {group.tags.join(' + ') || t('ladder:noTags')}
+          </span>
+          <span className={styles.groupCount}>{group.problemCount}</span>
+        </span>
         {owner && (
-          <span className={styles.completion}>
-            {' · '}
-            {t('ladder:completed', {
-              count: solvedCount,
-              total: branch.problemCount,
-            })}
-            {completed && ' ✓'}
+          <span className={styles.groupProgress}>
+            <span className={styles.progressTrack} aria-hidden="true">
+              <span
+                className={styles.progressFill}
+                style={{ width: `${progressPercent}%` }}
+              />
+            </span>
+            <span className={styles.completion}>
+              {t('ladder:completed', {
+                count: solvedCount,
+                total: branch.problemCount,
+              })}
+            </span>
+            {completed && (
+              <span className={styles.completedMark} aria-hidden="true">
+                ✓
+              </span>
+            )}
             {failedCount > 0 && (
-              <> · {t('ladder:failedCount', { count: failedCount })}</>
+              <span className={styles.failedProgress}>
+                {t('ladder:failedCount', { count: failedCount })}
+              </span>
             )}
           </span>
         )}
       </summary>
       {open && (
-        <>
+        <div className={styles.groupBody}>
           <p className={styles.stats}>
             <Link
               className="actionButton"
@@ -764,14 +1084,14 @@ function ProblemGroup({
                           )}
                       </a>
                     </td>
-                    <td>{problem.rating || '—'}</td>
+                    <td>{problem.rating || '-'}</td>
                     <td>{problem.solvedCount}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
-        </>
+        </div>
       )}
     </details>
   );

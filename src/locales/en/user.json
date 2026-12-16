@@ -8,7 +8,8 @@
     "organization": "Organization",
     "city": "City",
     "grade": "Grade",
-    "dlId": "DL ID"
+    "dlId": "DL ID",
+    "rating": "Rating"
   },
   "actions": {
     "add": "Add student",

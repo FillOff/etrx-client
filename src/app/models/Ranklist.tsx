@@ -17,6 +17,8 @@ export interface RanklistRow {
   grade: string;
   points: number;
   solvedCount: number;
+  rating?: number;
+  ratingDelta?: number | null;
   participantType?: string;
   problemResults: ProblemResult[];
 }

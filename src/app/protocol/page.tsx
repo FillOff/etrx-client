@@ -25,6 +25,7 @@ import { useRouter } from 'next/navigation';
 import { unixToFormattedDateTime } from '@/libs/date';
 import sidebarStyles from '../components/filter-sidebar.module.css';
 import { useFilterPanelCollapsed } from '../services/ui-settings';
+import { ratingContent, ratingStyle } from '@/libs/rating';
 
 type DatePreset = 'today' | 'yesterday' | 'week' | 'month' | 'year';
 const datePresets: DatePreset[] = [
@@ -262,6 +263,14 @@ function ProtocolClientPage() {
         key: 'userName',
         header: t('protocol:tableHeaders.userName'),
         accessor: 'userName',
+        render: (item) => (
+          <span
+            style={ratingStyle(item.rating)}
+            title={item.rating ? `${item.handle} · ${item.rating}` : item.handle}
+          >
+            {ratingContent(item.userName, item.rating)}
+          </span>
+        ),
       },
       {
         key: 'contestsCount',

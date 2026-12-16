@@ -21,6 +21,7 @@ import { RadioGroup, Option } from '@/app/components/contest-radiogroup';
 import GizmoSpinner from '@/app/components/gizmo-spinner';
 import { useStopwatch } from '@/hooks/useStopwatch';
 import { Contest } from '@/app/models/Contest';
+import { ratingContent, ratingStyle } from '@/libs/rating';
 
 const DEFAULT_PARTICIPANT_TYPE = 'CONTESTANT';
 const DEFAULT_SORT_FIELD: keyof RanklistRow = 'points';
@@ -170,6 +171,16 @@ function ContestIdClientPage() {
         key: 'username',
         header: t('contestId:tableHeaders.userName'),
         accessor: 'username',
+        render: (row) => (
+          <span
+            style={ratingStyle(row.rating)}
+            title={
+              row.rating ? `${row.handle} · ${row.rating}` : row.handle
+            }
+          >
+            {ratingContent(row.username, row.rating)}
+          </span>
+        ),
       },
       {
         key: 'city',
@@ -195,6 +206,26 @@ function ContestIdClientPage() {
         key: 'solvedCount',
         header: t('contestId:tableHeaders.solvedCount'),
         accessor: 'solvedCount',
+      },
+      {
+        key: 'ratingDelta',
+        header: t('contestId:tableHeaders.ratingChange'),
+        accessor: 'ratingDelta',
+        isSortable: false,
+        render: (row) => {
+          if (row.ratingDelta == null) return '—';
+          const positive = row.ratingDelta > 0;
+          return (
+            <span
+              style={{
+                color: positive ? '#2e7d32' : row.ratingDelta < 0 ? '#c62828' : undefined,
+                fontWeight: 600,
+              }}
+            >
+              {positive ? `+${row.ratingDelta}` : row.ratingDelta}
+            </span>
+          );
+        },
       },
     ];
 
