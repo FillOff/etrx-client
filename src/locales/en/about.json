@@ -5,6 +5,27 @@
   "author": "Author",
   "updates": [
     {
+      "date": "16.12.2026",
+      "author": "Кравченко Артём",
+      "items": [
+        {
+          "type": "Added",
+          "details": [
+            "Detailed Participant Solutions report: places, attempts, per-task protocol and solution links",
+            "Rating, sorting and Codeforces colors in Students and other sections",
+            "Rating change column in contest results"
+          ]
+        },
+        {
+          "type": "Reworked/Changed",
+          "details": [
+            "Level navigation, filter badges and branch cards in the Task Ladder",
+            "Fixed Gym and archive problem links, removed the extra Topics list"
+          ]
+        }
+      ]
+    },
+    {
       "date": "15.12.2026",
       "author": "Кравченко Артём",
       "items": [
