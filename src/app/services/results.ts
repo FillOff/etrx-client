@@ -74,6 +74,8 @@ export interface TaskDetail {
   contestId: number;
   problemRating: number | null;
   problemName?: string | null;
+  gym?: boolean;
+  source?: string;
 }
 
 export interface TagMatrixRow {
@@ -89,4 +91,6 @@ export interface TagTaskDetail {
   contestId: number;
   problemRating: number | null;
   problemName?: string | null;
+  gym?: boolean;
+  source?: string;
 }

@@ -16,7 +16,8 @@
     "solvedCount": "Total Solved",
     "lastTime": "Last submission",
     "contestsCount": "Count of contests",
-    "time": "Submission time"
+    "time": "Submission time",
+    "problem": "Problem"
   },
   "filtersTitle": "Filters",
   "selectDate": "Select date",
@@ -32,5 +33,7 @@
     "month": "Month",
     "year": "Year"
   },
-  "resultsLink": "Results tables for the selected dates"
+  "resultsLink": "Results tables for the selected dates",
+  "taskProtocolTitle": "Participant protocol for selected problems: {{name}}",
+  "taskProtocolEmpty": "No submissions for the selected problems."
 }

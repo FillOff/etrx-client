@@ -12,6 +12,8 @@ export interface Problem {
   solvedCount: number;
   startTime: number;
   tags: string[];
+  gym?: boolean;
+  source?: string;
 }
 
 export type ProblemForTable = Problem & { id: string };

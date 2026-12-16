@@ -228,7 +228,8 @@
 }
 
 .tableScroll {
-  width: 100%;
+  width: fit-content;
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--background-shade1);
   border-radius: 6px;
@@ -236,15 +237,16 @@
 
 .reportTable {
   width: max-content;
-  min-width: 100%;
+  min-width: 0;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 0.92rem;
+  font-size: 0.85rem;
+  line-height: 1.2;
 }
 
 .reportTable th,
 .reportTable td {
-  padding: 7px 10px;
+  padding: 5px 6px;
   border-right: 1px solid var(--background-shade1);
   border-bottom: 1px solid var(--background-shade1);
 }
@@ -263,12 +265,13 @@
   z-index: 2;
   background: var(--background-shade);
   color: var(--foreground);
+  font-size: 0.82rem;
   font-weight: 700;
   text-align: center;
   vertical-align: bottom;
-  white-space: normal;
-  min-width: 96px;
-  max-width: 220px;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: none;
 }
 
 .reportTable thead th a {
@@ -277,61 +280,140 @@
   text-underline-offset: 2px;
 }
 
+.placeHeader,
+.placeCell {
+  width: 42px;
+  min-width: 42px;
+  text-align: right !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.placeHeader,
+.classHeader {
+  padding-right: 8px !important;
+}
+
+.placeCell {
+  padding: 4px 8px 4px 4px !important;
+  background: var(--background);
+  color: var(--foreground-shade);
+  font-weight: 600;
+}
+
 .participantHeader,
 .participantCell {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  min-width: 250px;
-  max-width: 380px;
-  text-align: left;
+  min-width: 0;
+  max-width: none;
+  text-align: left !important;
   vertical-align: middle;
-  white-space: normal;
+  white-space: nowrap;
   background: var(--background);
 }
 
 .participantHeader {
-  z-index: 3 !important;
   background: var(--background-shade) !important;
 }
 
 .participantCell {
-  padding: 8px 10px !important;
-  border-right: 2px solid var(--background-shade1) !important;
+  padding: 5px 8px !important;
   font-weight: 500;
   color: var(--foreground);
 }
 
-.participantCell .solvedCount {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 26px;
-  height: 24px;
-  margin-right: 8px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--background-shade1);
-  color: var(--foreground);
-  font-size: 0.85rem;
-  font-weight: 700;
+.participantName {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.participantName:hover,
+.participantName:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.classHeader,
+.classCell {
+  width: 42px;
+  min-width: 42px;
+  text-align: right !important;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.participantComplete {
-  background: #2e7d32 !important;
-  color: #ffffff !important;
+.classCell {
+  padding: 4px 8px 4px 4px !important;
+  background: var(--background);
+  font-weight: 600;
 }
 
-.participantComplete .solvedCount {
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
+.logHeader,
+.logCell {
+  width: 38px;
+  min-width: 38px;
+  padding: 4px 5px !important;
+  text-align: center !important;
+  white-space: nowrap;
+}
+
+.logCell {
+  background: var(--background);
+}
+
+.logLink {
+  color: var(--main);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.logLink:hover,
+.logLink:focus-visible {
+  text-decoration-thickness: 2px;
+}
+
+.countHeader,
+.countCell {
+  min-width: 54px;
+  text-align: center !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.countCell {
+  padding: 5px 6px !important;
+  background: var(--background);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.taskHeader {
+  width: 32px;
+  min-width: 32px;
+  padding: 5px 2px !important;
+  text-align: center !important;
+}
+
+.taskHeader a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  text-decoration: none !important;
+}
+
+.taskHeader a:hover,
+.taskHeader a:focus-visible {
+  text-decoration: underline !important;
 }
 
 .reportTable td {
-  min-width: 56px;
+  min-width: 32px;
+  padding: 4px 2px;
   text-align: center;
-  font-size: 1.05rem;
+  font-size: 0.86rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -348,6 +430,23 @@
 
 .cellEmpty {
   background: var(--background);
+}
+
+.submissionLink {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cellSolved:has(.submissionLink):hover {
+  filter: brightness(1.1);
+}
+
+.submissionLink:hover,
+.submissionLink:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .toTop {

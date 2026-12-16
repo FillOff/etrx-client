@@ -20,6 +20,8 @@ import {
   TagTaskDetail,
 } from '@/app/services/results';
 import styles from './results.module.css';
+import { problemUrl } from '@/app/services/ladder';
+import { ratingContent, ratingStyle } from '@/libs/rating';
 
 type View = 'matrix' | 'types' | 'tasks' | 'tags' | 'tagTasks';
 type SortDirection = 'asc' | 'desc';
@@ -625,14 +627,16 @@ function ResultsClientPage() {
       return sortDirection === 'asc' ? compare : -compare;
     });
   }
-  const nameCell = (handle: string, name: string) => (
+  const nameCell = (handle: string, name: string, rating?: number | null) => (
     <a
       href={`https://codeforces.com/profile/${encodeURIComponent(handle)}`}
       target="_blank"
       rel="noopener noreferrer"
       className={styles.plainLink}
+      style={ratingStyle(rating)}
+      title={rating ? `${handle} · ${rating}` : handle}
     >
-      {name || handle}
+      {ratingContent(name || handle, rating)}
     </a>
   );
   const matrixFields: {
@@ -701,30 +705,53 @@ function ResultsClientPage() {
     setSort('total', 'desc');
   };
   const problemCell = (
-    task: { contestId: number; index: string; problemName?: string | null },
+    task: {
+      contestId: number;
+      index: string;
+      problemName?: string | null;
+      gym?: boolean;
+      source?: string;
+    },
     fallback: string,
   ) => (
     <a
       className={styles.plainLink}
       target="_blank"
       rel="noopener noreferrer"
-      href={`https://codeforces.com/contest/${task.contestId}/problem/${encodeURIComponent(task.index)}`}
+      href={problemUrl({
+        contestId: task.contestId,
+        index: task.index,
+        gym: Boolean(task.gym),
+        source: task.source ?? '',
+      })}
     >
       {task.index}
-      {' — '}
+      {' - '}
       {task.problemName || fallback}
     </a>
   );
-  const contestCell = (contest: number) => (
-    <a
-      className={styles.plainLink}
-      target="_blank"
-      rel="noopener noreferrer"
-      href={`https://codeforces.com/contest/${contest}`}
-    >
-      {contest}
-    </a>
-  );
+  const contestCell = (
+    contest: number,
+    gym?: boolean,
+    source?: string,
+  ) => {
+    const href =
+      source?.toUpperCase() === 'IOI'
+        ? `https://ioi.contest.codeforces.com/group/32KGsXgiKA/contest/${contest}`
+        : gym
+          ? `https://codeforces.com/gym/${contest}`
+          : `https://codeforces.com/contest/${contest}`;
+    return (
+      <a
+        className={styles.plainLink}
+        target="_blank"
+        rel="noopener noreferrer"
+        href={href}
+      >
+        {contest}
+      </a>
+    );
+  };
   const ratingCell = (rating?: number | null) =>
     rating && rating > 0 ? rating : '—';
 
@@ -734,7 +761,7 @@ function ResultsClientPage() {
       key: 'name',
       header: t('results:matrix.name'),
       accessor: 'name',
-      render: (row) => nameCell(row.handle, row.name),
+      render: (row) => nameCell(row.handle, row.name, row.rating),
     },
     ...matrixFields.map((field) => ({
       key: field.value,
@@ -750,7 +777,7 @@ function ResultsClientPage() {
       key: 'name',
       header: t('results:matrix.name'),
       accessor: 'name',
-      render: (row) => nameCell(row.handle, row.name),
+      render: (row) => nameCell(row.handle, row.name, row.rating),
     },
     ...typeColumns.map((field) => ({
       key: field.key,
@@ -785,7 +812,7 @@ function ResultsClientPage() {
       key: 'contestId',
       header: t('results:tasks.contest'),
       accessor: 'contestId',
-      render: (task) => contestCell(task.contestId),
+      render: (task) => contestCell(task.contestId, task.gym, task.source),
     },
     {
       key: 'problemRating',
@@ -794,12 +821,22 @@ function ResultsClientPage() {
       render: (task) => ratingCell(task.problemRating),
     },
   ];
-  type TagUserRow = { id: string; handle: string; name: string };
+  type TagUserRow = {
+    id: string;
+    handle: string;
+    name: string;
+    rating: number;
+  };
   const tagUsers: TagUserRow[] = [
     ...new Map(
       tagRows.map((row) => [
         row.handle,
-        { id: row.handle, handle: row.handle, name: row.name },
+        {
+          id: row.handle,
+          handle: row.handle,
+          name: row.name,
+          rating: row.rating,
+        },
       ]),
     ).values(),
   ].sort((a, b) =>
@@ -811,7 +848,7 @@ function ResultsClientPage() {
       header: t('results:matrix.name'),
       accessor: 'name',
       isSortable: false,
-      render: (user) => nameCell(user.handle, user.name),
+      render: (user) => nameCell(user.handle, user.name, user.rating),
     },
     ...tagGroups.map((group, index) => {
       const groupKey = group.join(' + ');
@@ -861,7 +898,7 @@ function ResultsClientPage() {
       header: t('results:tasks.contest'),
       accessor: 'contestId',
       isSortable: false,
-      render: (task) => contestCell(task.contestId),
+      render: (task) => contestCell(task.contestId, task.gym, task.source),
     },
     {
       key: 'problemRating',

@@ -15,11 +15,15 @@ import {
   formatRatingSelection,
   LadderLevel,
   LadderReport,
+  LadderReportRow,
   ladderApi,
   ladderDefaultDivision,
+  participantProtocolHref,
   problemUrl,
+  submissionUrl,
 } from '@/app/services/ladder';
 import styles from './report.module.css';
+import { ratingContent, ratingStyle } from '@/libs/rating';
 
 function ReportClientPage() {
   const { t, i18n } = useTranslation();
@@ -93,6 +97,29 @@ function ReportClientPage() {
       (tag) => !query || tag.name.toLowerCase().includes(query),
     );
   }, [data?.availableTags, tagSearch]);
+
+  const placeLabels = useMemo(() => {
+    const rows = data?.rows ?? [];
+    const solvedSignature = (row: LadderReportRow) =>
+      row.cells.map((cell) => (cell === 'solved' ? '1' : '0')).join('');
+    const labels = new Map<string, string>();
+    let index = 0;
+    while (index < rows.length) {
+      const signature = solvedSignature(rows[index]);
+      let end = index + 1;
+      while (
+        end < rows.length &&
+        rows[end].solvedCount === rows[index].solvedCount &&
+        solvedSignature(rows[end]) === signature
+      )
+        end++;
+      const label =
+        end - index > 1 ? `${index + 1}–${end}` : String(index + 1);
+      for (let i = index; i < end; i++) labels.set(rows[i].handle, label);
+      index = end;
+    }
+    return labels;
+  }, [data?.rows]);
 
   const backQuery = new URLSearchParams();
   backQuery.set('division', division);
@@ -417,20 +444,42 @@ function ReportClientPage() {
                 <table className={styles.reportTable}>
                   <thead>
                     <tr>
-                      <th className={styles.participantHeader}>
-                        {t('ladder:reportParticipant')}
+                      <th className={styles.placeHeader}>
+                        {t('ladder:reportPlace')}
                       </th>
-                      {data.tasks.map((task) => (
-                        <th key={`${task.contestId}/${task.index}`}>
+                      <th className={styles.participantHeader}>
+                        {t('ladder:reportName')}
+                      </th>
+                      <th className={styles.classHeader}>
+                        {t('ladder:reportClass')}
+                      </th>
+                      <th className={styles.logHeader}>
+                        {t('ladder:reportLog')}
+                      </th>
+                      <th
+                        className={styles.countHeader}
+                        title={t('ladder:reportSolvedHint')}
+                      >
+                        {t('ladder:reportSolved')}
+                      </th>
+                      <th
+                        className={styles.countHeader}
+                        title={t('ladder:reportAttemptsHint')}
+                      >
+                        {t('ladder:reportAttempts')}
+                      </th>
+                      {data.tasks.map((task, index) => (
+                        <th
+                          key={`${task.contestId}/${task.index}`}
+                          className={styles.taskHeader}
+                        >
                           <a
                             href={problemUrl(task)}
                             target="_blank"
                             rel="noreferrer"
-                            title={`${task.contestId}${task.index}${
-                              task.rating ? ` · ${task.rating}` : ''
-                            }`}
+                            title={task.name}
                           >
-                            {task.name}
+                            {index + 1}
                           </a>
                         </th>
                       ))}
@@ -440,58 +489,131 @@ function ReportClientPage() {
                     {data.rows.map((row) => {
                       const fullName =
                         `${row.lastName} ${row.firstName}`.trim();
-                      const label = fullName
-                        ? `${fullName} (${row.handle})`
-                        : row.handle;
-                      const completed =
-                        row.solvedCount === data.tasks.length &&
-                        data.tasks.length > 0;
+                      const label = fullName || row.handle;
                       return (
                         <tr key={row.handle}>
-                          <th
-                            scope="row"
-                            className={`${styles.participantCell} ${
-                              completed ? styles.participantComplete : ''
-                            }`}
-                          >
-                            <span className={styles.solvedCount}>
-                              {row.solvedCount}
-                            </span>
-                            <span className={styles.participantName}>
-                              {label}
-                            </span>
-                          </th>
-                          {row.cells.map((status, index) => (
-                            <td
-                              key={`${row.handle}-${index}`}
-                              className={
-                                status === 'solved'
-                                  ? styles.cellSolved
-                                  : status === 'failed'
-                                    ? styles.cellFailed
-                                    : styles.cellEmpty
-                              }
+                          <td className={styles.placeCell}>
+                            {placeLabels.get(row.handle) ?? ''}
+                          </td>
+                          <th scope="row" className={styles.participantCell}>
+                            <a
+                              className={styles.participantName}
+                              href={`https://codeforces.com/profile/${encodeURIComponent(row.handle)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
                               title={
-                                status === 'solved'
-                                  ? t('problem:progress.solved')
-                                  : status === 'failed'
-                                    ? t('problem:progress.failed')
-                                    : undefined
+                                row.rating
+                                  ? `${row.handle} · ${row.rating}`
+                                  : row.handle
                               }
+                              style={ratingStyle(row.rating)}
                             >
-                              {status === 'solved' ? (
-                                <span aria-label={t('problem:progress.solved')}>
-                                  ✓
-                                </span>
-                              ) : status === 'failed' ? (
-                                <span aria-label={t('problem:progress.failed')}>
-                                  ✗
-                                </span>
-                              ) : (
-                                ''
+                              {ratingContent(label, row.rating)}
+                            </a>
+                          </th>
+                          <td className={styles.classCell}>
+                            {row.grade > 0 ? row.grade : '—'}
+                          </td>
+                          <td className={styles.logCell}>
+                            <Link
+                              className={styles.logLink}
+                              href={participantProtocolHref(
+                                row.handle,
+                                requestQuery.toString(),
                               )}
-                            </td>
-                          ))}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={t('ladder:openProtocol')}
+                            >
+                              {t('ladder:reportLog')}
+                            </Link>
+                          </td>
+                          <td className={styles.countCell}>{row.solvedCount}</td>
+                          <td className={styles.countCell}>
+                            {row.totalAttempts}
+                          </td>
+                          {row.cells.map((status, index) => {
+                            const task = data.tasks[index];
+                            const attemptCount =
+                              row.attemptCounts?.[index] ?? 0;
+                            const submissionId =
+                              row.solvedSubmissionIds?.[index];
+                            const failedSubmissionId =
+                              row.failedSubmissionIds?.[index];
+                            const solvedHref =
+                              status === 'solved' &&
+                              task &&
+                              submissionId != null
+                                ? submissionUrl(task, submissionId)
+                                : undefined;
+                            const failedHref =
+                              status === 'failed' &&
+                              task &&
+                              failedSubmissionId != null
+                                ? submissionUrl(task, failedSubmissionId)
+                                : undefined;
+                            const cellHref = solvedHref ?? failedHref;
+                            const cellLabel =
+                              status === 'solved'
+                                ? attemptCount > 0
+                                  ? `+${attemptCount}`
+                                  : '+'
+                                : status === 'failed'
+                                  ? `-${attemptCount}`
+                                  : '';
+                            return (
+                              <td
+                                key={`${row.handle}-${index}`}
+                                className={
+                                  status === 'solved'
+                                    ? styles.cellSolved
+                                    : status === 'failed'
+                                      ? styles.cellFailed
+                                      : styles.cellEmpty
+                                }
+                                title={
+                                  solvedHref
+                                    ? t('ladder:openSubmission')
+                                    : failedHref
+                                      ? t('ladder:openFailedSubmission')
+                                      : status === 'solved'
+                                        ? t('problem:progress.solved')
+                                        : status === 'failed'
+                                          ? t('problem:progress.failed')
+                                          : undefined
+                                }
+                              >
+                                {cellHref ? (
+                                  <a
+                                    className={styles.submissionLink}
+                                    href={cellHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={
+                                      status === 'solved'
+                                        ? t('problem:progress.solved')
+                                        : t('problem:progress.failed')
+                                    }
+                                  >
+                                    {cellLabel}
+                                  </a>
+                                ) : status === 'solved' ||
+                                  status === 'failed' ? (
+                                  <span
+                                    aria-label={
+                                      status === 'solved'
+                                        ? t('problem:progress.solved')
+                                        : t('problem:progress.failed')
+                                    }
+                                  >
+                                    {cellLabel}
+                                  </span>
+                                ) : (
+                                  ''
+                                )}
+                              </td>
+                            );
+                          })}
                         </tr>
                       );
                     })}
