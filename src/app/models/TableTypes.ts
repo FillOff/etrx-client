@@ -29,4 +29,5 @@ export interface TableProps<T> {
   onRowClick?: (item: T) => void;
   cellActions?: Partial<Record<string, (item: T) => void>>;
   rowClassName?: (item: T) => string;
+  stickyFirstColumn?: boolean;
 }

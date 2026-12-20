@@ -28,13 +28,14 @@ export function Table<T extends { id: string | number }>({
   cellActions,
   onRowClick,
   rowClassName,
+  stickyFirstColumn = false,
 }: TableProps<T>) {
   const { t } = useTranslation();
   useErrorToast(error);
   const tableHeaders = (
     <thead>
       <tr>
-        {columns.map((column) => {
+        {columns.map((column, index) => {
           const sortable = column.isSortable ?? true;
           const isSorted = sortable && column.accessor === sortField;
 
@@ -43,7 +44,7 @@ export function Table<T extends { id: string | number }>({
           return (
             <th
               key={column.key}
-              className={classes}
+              className={`${classes} ${stickyFirstColumn && index === 0 ? Styles.stickyFirstColumnHeader : ''}`}
               onClick={() => sortable && onSortChange?.(column.accessor)}
               title={column.headerHint}
             >
@@ -87,12 +88,12 @@ export function Table<T extends { id: string | number }>({
               : undefined
           }
         >
-          {columns.map((column) => {
+          {columns.map((column, index) => {
             const action = column.onCellClick ?? cellActions?.[column.key];
             return (
               <td
                 key={String(column.key)}
-                className={`${Styles.cell} ${action ? Styles.cell_link : ''}`}
+                className={`${Styles.cell} ${action ? Styles.cell_link : ''} ${stickyFirstColumn && index === 0 ? Styles.stickyFirstColumnCell : ''}`}
                 onClick={
                   action
                     ? () => {
@@ -137,7 +138,7 @@ export function Table<T extends { id: string | number }>({
     );
   } else {
     return (
-      <div className={Styles.container}>
+      <div className={`${Styles.container} ${stickyFirstColumn ? Styles.stickyContainer : ''}`}>
         {showPagination && (
           <PageSelector
             page={page}

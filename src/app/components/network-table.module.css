@@ -84,3 +84,30 @@
 .cell_link {
   cursor: pointer;
 }
+
+
+.stickyContainer {
+  display: block;
+  overflow-x: auto;
+  width: 100%;
+}
+
+.stickyContainer .table {
+  width: max-content;
+  min-width: 100%;
+}
+
+.stickyFirstColumnHeader,
+.stickyFirstColumnCell {
+  position: sticky;
+  left: 0;
+  background: var(--background, #fff);
+}
+
+.stickyFirstColumnHeader {
+  z-index: 3;
+}
+
+.stickyFirstColumnCell {
+  z-index: 1;
+}
