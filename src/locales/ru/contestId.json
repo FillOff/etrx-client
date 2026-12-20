@@ -17,6 +17,7 @@
     "class": "Класс",
     "points": "Очки",
     "solvedCount": "Всего решено",
-    "participantType": "Тип участия"
+    "participantType": "Тип участия",
+    "ratingChange": "Изменение рейтинга"
   }
 }

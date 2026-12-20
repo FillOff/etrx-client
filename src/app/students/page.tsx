@@ -18,6 +18,7 @@ import { dlReportUrl } from '@/app/constants/dl';
 import { authLimits, handlePattern } from '@/app/constants/auth-limits';
 import { useAuth } from '../components/auth-provider';
 import { Column, SortOrder } from '../models/TableTypes';
+import { ratingContent, ratingStyle } from '@/libs/rating';
 
 const DEFAULT_SORT_FIELD: keyof User = 'lastName';
 const DEFAULT_SORT_ORDER: SortOrder = 'asc';
@@ -162,22 +163,51 @@ function StudentsClientPage() {
         key: 'handle',
         header: t('user:tableHeaders.handle'),
         accessor: 'handle',
+        render: (user) => (
+          <span
+            style={ratingStyle(user.rating)}
+            title={user.rating ? `${user.handle} · ${user.rating}` : user.handle}
+          >
+            {ratingContent(user.handle, user.rating)}
+          </span>
+        ),
       },
       {
         key: 'lastName',
         header: t('user:tableHeaders.lastName'),
         accessor: 'lastName',
+        render: (user) => (
+          <span style={ratingStyle(user.rating)}>
+            {ratingContent(user.lastName, user.rating)}
+          </span>
+        ),
       },
       {
         key: 'firstName',
         header: t('user:tableHeaders.firstName'),
         accessor: 'firstName',
+        render: (user) => (
+          <span style={ratingStyle(user.rating)}>
+            {ratingContent(user.firstName, user.rating)}
+          </span>
+        ),
+      },
+      {
+        key: 'rating',
+        header: t('user:tableHeaders.rating'),
+        accessor: 'rating',
+        render: (user) =>
+          user.rating > 0 ? (
+            <span style={ratingStyle(user.rating)}>{user.rating}</span>
+          ) : (
+            '-'
+          ),
       },
       {
         key: 'dlId',
         header: t('user:tableHeaders.dlId'),
         accessor: 'dlId',
-        render: (user) => user.dlId ?? '—',
+        render: (user) => user.dlId ?? '-',
       },
       {
         key: 'organization',

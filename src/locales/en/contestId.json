@@ -17,6 +17,7 @@
     "class": "Class",
     "points": "Points",
     "solvedCount": "Total solved",
-    "participantType": "Participant type"
+    "participantType": "Participant type",
+    "ratingChange": "Rating change"
   }
 }

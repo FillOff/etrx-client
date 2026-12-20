@@ -124,3 +124,15 @@ export async function getUserContestProtocol(args: GetUserContestProtocolArgs) {
     { redirect: 'error' },
   );
 }
+
+export async function getUserTasksProtocol(handle: string, tasks: string[]) {
+  return fetch(
+    `${process.env.NEXT_PUBLIC_API_URL}/api/submissions/${encodeURIComponent(handle)}/tasks`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tasks }),
+      redirect: 'error',
+    },
+  );
+}

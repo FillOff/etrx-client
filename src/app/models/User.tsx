@@ -9,6 +9,7 @@ export interface NewUser {
 
 export interface User extends NewUser {
   dlId?: number | null;
+  rating: number;
 }
 
 export type UserForTable = User & { id: string };

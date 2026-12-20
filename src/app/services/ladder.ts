@@ -40,9 +40,15 @@ export interface LadderReportRow {
   handle: string;
   firstName: string;
   lastName: string;
+  grade: number;
+  rating: number;
   solvedCount: number;
   failedCount: number;
+  totalAttempts: number;
   cells: ('none' | 'solved' | 'failed' | 'deferred')[];
+  attemptCounts: number[];
+  solvedSubmissionIds?: (number | string | null)[];
+  failedSubmissionIds?: (number | string | null)[];
 }
 
 export interface LadderReport {
@@ -141,4 +147,22 @@ export function problemUrl(problem: {
   if (problem.gym)
     return `https://codeforces.com/gym/${problem.contestId}/problem/${index}`;
   return `https://codeforces.com/problemset/problem/${problem.contestId}/${index}`;
+}
+
+export function submissionUrl(
+  problem: { contestId: number; gym: boolean; source: string },
+  submissionId: number | string,
+) {
+  const id = encodeURIComponent(String(submissionId));
+  if (problem.source === 'IOI')
+    return `https://ioi.contest.codeforces.com/group/32KGsXgiKA/contest/${problem.contestId}/submission/${id}`;
+  if (problem.gym)
+    return `https://codeforces.com/gym/${problem.contestId}/submission/${id}`;
+  return `https://codeforces.com/contest/${problem.contestId}/submission/${id}`;
+}
+
+export function participantProtocolHref(handle: string, reportQuery: string) {
+  return `/protocol/${encodeURIComponent(handle)}${
+    reportQuery ? `?${reportQuery}` : ''
+  }`;
 }

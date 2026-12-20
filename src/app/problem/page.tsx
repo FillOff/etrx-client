@@ -32,6 +32,7 @@ import { toast, useErrorToast } from '../components/toast';
 import styles from './progress.module.css';
 import sidebarStyles from '../components/filter-sidebar.module.css';
 import { useFilterPanelCollapsed } from '../services/ui-settings';
+import { problemUrl } from '../services/ladder';
 
 const progressRefreshIntervalMs = 60_000;
 const problemsPerPage = 100;
@@ -488,7 +489,12 @@ function ProblemClientPage() {
 
   const open = (p: ProblemForTable) =>
     window.open(
-      `https://codeforces.com/problemset/problem/${p.contestId}/${p.index}`,
+      problemUrl({
+        contestId: p.contestId,
+        index: p.index,
+        gym: Boolean(p.gym),
+        source: p.source ?? '',
+      }),
     );
 
   return (

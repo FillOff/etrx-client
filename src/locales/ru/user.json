@@ -8,7 +8,8 @@
     "organization": "Организация",
     "city": "Город",
     "grade": "Класс",
-    "dlId": "DL ID"
+    "dlId": "DL ID",
+    "rating": "Рейтинг"
   },
   "actions": {
     "add": "Добавить обучающегося",
