@@ -74,8 +74,6 @@ export interface TaskDetail {
   contestId: number;
   problemRating: number | null;
   problemName?: string | null;
-  gym?: boolean;
-  source?: string;
 }
 
 export interface TagMatrixRow {
@@ -91,6 +89,55 @@ export interface TagTaskDetail {
   contestId: number;
   problemRating: number | null;
   problemName?: string | null;
-  gym?: boolean;
-  source?: string;
+}
+
+export interface ResultsStandingsTask {
+  contestId: number;
+  index: string;
+  problemName?: string | null;
+}
+export interface ResultsStandingsCell {
+  value: string;
+  status: 'solved' | 'attempted' | 'empty';
+  attempts: number;
+}
+export interface ResultsStandingsRow {
+  place: number;
+  handle: string;
+  name: string;
+  rating: number;
+  grade: number;
+  solvedCount: number;
+  totalAttempts: number;
+  results: ResultsStandingsCell[];
+}
+export interface ResultsStandings {
+  tasks: ResultsStandingsTask[];
+  rows: ResultsStandingsRow[];
+}
+
+export async function loadResultsObject<T>(
+  endpoint: string,
+  params: string,
+  signal: AbortSignal,
+): Promise<T> {
+  const response = await fetch(
+    `${process.env.NEXT_PUBLIC_API_URL}/api/submissions/${endpoint}?${params}`,
+    { signal },
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const validation = body?.errors
+      ? Object.values(body.errors).flat().join(' ')
+      : null;
+    throw new Error(
+      body?.message ||
+        validation ||
+        i18next.t('errors:resultsLoadFailed', { status: response.status }),
+    );
+  }
+  const data: unknown = await response.json();
+  if (!data || typeof data !== 'object' || Array.isArray(data))
+    throw new Error(i18next.t('errors:resultsInvalidFormat'));
+  return data as T;
 }

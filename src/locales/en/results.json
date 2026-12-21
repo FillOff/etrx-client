@@ -13,11 +13,12 @@
     "backToDivisions": "Back to divisions"
   },
   "matrix": {
-    "title": "Results by division",
-    "hint": "Click a division name to open the breakdown by participation type. Click elsewhere in a column header to sort by it.",
+    "title": "Standings",
+    "hint": "Ranking is based on solved problems (descending), then total submissions (ascending). Hover over a problem number to see its name; click the number to open the problem.",
     "name": "Name",
     "all": "All",
-    "division": "Div {{number}}"
+    "division": "Div {{number}}",
+    "noDivision": "No division"
   },
   "types": {
     "title": "Breakdown: {{division}}",
@@ -57,10 +58,22 @@
   },
   "tagMatrix": {
     "title": "Results by tags",
-    "hint": "Choose a division, rating and difficulty, then select tags. The table shows actual combinations of selected tags in the same order as the Ladder. Cells show solved task counts; click a number to open the task list. Hover over a column number to see its tag or combination.",
-    "noTags": "No tags for the selected filters.",
-    "selectTags": "Select at least one tag.",
+    "hint": "All tags and actual tag combinations for problems in the database are shown in the same order as the Ladder. Cells show solved task counts; click a number to open the task list. Hover over a column number to see its tag or combination.",
+    "noTags": "No tags found.",
+    "selectTags": "",
+    "previous8": "Previous 8",
+    "next8": "Next 8",
+    "loadMore8": "Load 8 more",
     "back": "Back to tag results",
     "tasksTitle": "{{name}} — tasks for tag: {{tag}}"
+  },
+  "standings": {
+    "place": "Place",
+    "name": "Participant",
+    "grade": "Class",
+    "solvedHint": "Solved problems",
+    "attemptsHint": "Number of submissions",
+    "title": "Standings",
+    "attemptsColumn": "Attempts+"
   }
 }

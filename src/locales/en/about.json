@@ -5,6 +5,25 @@
   "author": "Author",
   "updates": [
     {
+      "date": "21.12.2026",
+      "author": "Арсений",
+      "items": [
+        {
+          "type": "Updated/Changed",
+          "details": [
+            "Division table: participant solutions with task and attempt information",
+            "Tags table"
+          ]
+        },
+        {
+          "type": "Fixed",
+          "details": [
+            "Fixed handling of tasks without a specified division"
+          ]
+        }
+      ]
+    },
+    {
       "date": "16.12.2026",
       "author": "Кравченко Артём",
       "items": [

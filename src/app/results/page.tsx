@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Link from 'next/link';
 import GizmoSpinner from '@/app/components/gizmo-spinner';
@@ -10,18 +10,17 @@ import { usePageFilters } from '@/hooks/usePageFilters';
 import { useFilterPanelCollapsed } from '@/app/services/ui-settings';
 import { Table } from '@/app/components/Table';
 import { Column } from '@/app/models/TableTypes';
-import { CollapsibleGrid } from '@/app/components/filter-sidebar';
 import sidebarStyles from '@/app/components/filter-sidebar.module.css';
 import {
   loadResults,
+  loadResultsObject,
   UserDivisionMatrix,
   UserTypeMatrix,
   TaskDetail,
   TagTaskDetail,
+  ResultsStandings,
 } from '@/app/services/results';
 import styles from './results.module.css';
-import { problemUrl } from '@/app/services/ladder';
-import { ratingContent, ratingStyle } from '@/libs/rating';
 
 type View = 'matrix' | 'types' | 'tasks' | 'tags' | 'tagTasks';
 type SortDirection = 'asc' | 'desc';
@@ -169,17 +168,21 @@ function ResultsClientPage() {
   ]);
 
   const [matrix, setMatrix] = useState<UserDivisionMatrix[]>([]);
+  const [standings, setStandings] = useState<ResultsStandings>({
+    tasks: [],
+    rows: [],
+  });
   const [typeRows, setTypeRows] = useState<UserTypeMatrix[]>([]);
   const [tasks, setTasks] = useState<TaskDetail[]>([]);
-  const [tagLevels, setTagLevels] = useState<
-    { division: string; difficulty: number }[]
-  >([]);
-  const [tagRatings, setTagRatings] = useState<number[]>([]);
-  const [tagDifficulties, setTagDifficulties] = useState<number[]>([]);
   const [availableTags, setAvailableTags] = useState<
     { name: string; priority: number }[]
   >([]);
   const [tagGroups, setTagGroups] = useState<string[][]>([]);
+  const [tagGroupsTotal, setTagGroupsTotal] = useState(0);
+  const [tagGroupStart, setTagGroupStart] = useState(0);
+  const [tagGroupsRequested, setTagGroupsRequested] = useState(false);
+  const [tagGroupsLoading, setTagGroupsLoading] = useState(false);
+  const [tagGroupsError, setTagGroupsError] = useState<Error | null>(null);
   const [tagRows, setTagRows] = useState<
     {
       handle: string;
@@ -215,10 +218,12 @@ function ResultsClientPage() {
 
   // API result facts may carry tag names in the database's original order.
   // Match them to Ladder columns using the priority order returned by Ladder.
+  const tagPriority = useMemo(
+    () => new Map(availableTags.map((tag, index) => [tag.name, index])),
+    [availableTags],
+  );
   const tagRowCounts = useMemo(() => {
-    const priority = new Map(
-      availableTags.map((tag, index) => [tag.name, index]),
-    );
+    const priority = tagPriority;
     const counts = new Map<string, number>();
     for (const row of tagRows) {
       const canonicalTag = row.tag
@@ -233,7 +238,7 @@ function ResultsClientPage() {
       counts.set(`${row.handle}\u0000${canonicalTag}`, row.count);
     }
     return counts;
-  }, [tagRows, availableTags]);
+  }, [tagRows, tagPriority]);
 
   const period = new URLSearchParams({
     ...Object.fromEntries(
@@ -261,9 +266,9 @@ function ResultsClientPage() {
         });
 
   useEffect(() => {
-    if (!filtersReady) return;
+    if (!filtersReady || view !== 'matrix') return;
     const controller = new AbortController();
-    setMatrix([]);
+    setStandings({ tasks: [], rows: [] });
     setError(null);
     if (invalidPeriod) {
       setError(new Error(t('results:invalidPeriod')));
@@ -271,13 +276,13 @@ function ResultsClientPage() {
       return () => controller.abort();
     }
     setLoading(true);
-    void loadResults<UserDivisionMatrix>(
-      'results-matrix',
-      periodQuery,
+    void loadResultsObject<ResultsStandings>(
+      'results-standings',
+      `${periodQuery}&${new URLSearchParams({ division: selectedDivision })}`,
       controller.signal,
     )
       .then((data) => {
-        if (!controller.signal.aborted) setMatrix(data);
+        if (!controller.signal.aborted) setStandings(data);
       })
       .catch((err: Error) => {
         if (!controller.signal.aborted) setError(err);
@@ -286,7 +291,7 @@ function ResultsClientPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [filtersReady, periodQuery, invalidPeriod, revision, t]);
+  }, [filtersReady, periodQuery, selectedDivision, invalidPeriod, revision, t, view]);
 
   useEffect(() => {
     if (view !== 'types') return;
@@ -345,149 +350,57 @@ function ResultsClientPage() {
   ]);
 
   const ladderApi = `${process.env.NEXT_PUBLIC_API_URL}/api/ladder`;
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(`${ladderApi}/levels`, { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json();
-      })
-      .then((data) => {
-        if (!controller.signal.aborted) setTagLevels(data);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setTagLevels([]);
-      });
-    return () => controller.abort();
-  }, [ladderApi]);
-
-  useEffect(() => {
-    if (!draft.division) {
-      setTagRatings([]);
-      setTagDifficulties([]);
-      setAvailableTags([]);
-      return;
-    }
-    const controller = new AbortController();
-    fetch(
-      `${ladderApi}/ratings?${new URLSearchParams({ division: draft.division })}`,
-      { signal: controller.signal },
-    )
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json();
-      })
-      .then((data) => {
-        if (!controller.signal.aborted) setTagRatings(data);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setTagRatings([]);
-      });
-    return () => controller.abort();
-  }, [ladderApi, draft.division]);
-
-  useEffect(() => {
-    if (!draft.division) {
-      setTagDifficulties([]);
-      return;
-    }
-    const query = new URLSearchParams({ division: draft.division });
-    if (draft.rating) query.set('rating', draft.rating);
-    const controller = new AbortController();
-    fetch(`${ladderApi}/difficulties?${query}`, { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json();
-      })
-      .then((data) => {
-        if (!controller.signal.aborted) setTagDifficulties(data);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setTagDifficulties([]);
-      });
-    return () => controller.abort();
-  }, [ladderApi, draft.division, draft.rating]);
-
-  useEffect(() => {
-    if (!draft.division) {
-      setAvailableTags([]);
-      return;
-    }
-    const query = new URLSearchParams({
-      division: draft.division,
-      groupLimit: '1',
-      includeProblems: 'false',
-    });
-    if (draft.rating) query.set('rating', draft.rating);
-    if (draft.difficulty) query.set('difficulty', draft.difficulty);
-    const controller = new AbortController();
-    fetch(`${ladderApi}?${query}`, { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json();
-      })
-      .then((data) => {
-        if (!controller.signal.aborted)
-          setAvailableTags(data.availableTags ?? []);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setAvailableTags([]);
-      });
-    return () => controller.abort();
-  }, [ladderApi, draft.division, draft.rating, draft.difficulty]);
-
-  useEffect(() => {
-    if (!tagDivision || selectedTags.length === 0) {
-      setTagGroups([]);
-      return;
-    }
-
-    const controller = new AbortController();
-    const loadGroups = async () => {
-      const groups: string[][] = [];
-      let offset = 0;
-      let total = Number.POSITIVE_INFINITY;
-      while (offset < total && !controller.signal.aborted) {
+  const fetchTagGroupPage = useCallback(
+    async (offset: number, append = false) => {
+      setTagGroupsLoading(true);
+      setTagGroupsError(null);
+      try {
         const query = new URLSearchParams({
-          division: tagDivision,
           groupOffset: String(offset),
-          groupLimit: '100',
-          includeProblems: 'false',
+          groupLimit: '8',
         });
-        if (tagRating) query.set('rating', tagRating);
-        if (tagDifficulty) query.set('difficulty', tagDifficulty);
-        selectedTags.forEach((tag) => query.append('tags', tag));
-        const response = await fetch(`${ladderApi}?${query}`, {
-          signal: controller.signal,
-        });
+        const response = await fetch(`${ladderApi}/all-groups?${query}`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
-        groups.push(
-          ...(data.groups ?? []).map((group: { tags: string[] }) => group.tags),
+        const data: {
+          availableTags?: { name: string; priority: number }[];
+          groups?: { tags: string[] }[];
+          totalGroups?: number;
+        } = await response.json();
+        const groups = (data.groups ?? []).map((group) => group.tags);
+        setAvailableTags(data.availableTags ?? []);
+        setTagGroups((current) =>
+          append ? [...current, ...groups] : groups,
         );
-        total = data.totalGroups ?? groups.length;
-        offset += data.groups?.length ?? 0;
-        if (!data.groups?.length) break;
+        setTagGroupsTotal(data.totalGroups ?? 0);
+        if (!append) setTagGroupStart(offset);
+      } catch (err) {
+        setTagGroupsError(err instanceof Error ? err : new Error(String(err)));
+      } finally {
+        setTagGroupsLoading(false);
       }
-      if (!controller.signal.aborted) setTagGroups(groups);
-    };
-    void loadGroups().catch(() => {
-      if (!controller.signal.aborted) setTagGroups([]);
-    });
-    return () => controller.abort();
-  }, [ladderApi, tagDivision, tagRating, tagDifficulty, selectedTags]);
+    },
+    [ladderApi],
+  );
 
   useEffect(() => {
-    if (view !== 'tags' || selectedTags.length === 0 || !tagDivision) {
+    if (
+      (view !== 'tags' && view !== 'tagTasks') ||
+      tagGroupsRequested
+    )
+      return;
+    setTagGroupsRequested(true);
+    void fetchTagGroupPage(0);
+  }, [view, tagGroupsRequested, fetchTagGroupPage]);
+
+  useEffect(() => {
+    if (view !== 'tags' || tagGroups.length === 0) {
       setTagRows([]);
       setTagLoading(false);
       return;
     }
-    const query = new URLSearchParams(periodQuery);
-    query.set('division', tagDivision);
-    if (tagRating) query.set('rating', tagRating);
-    if (tagDifficulty) query.set('difficulty', tagDifficulty);
-    selectedTags.forEach((tag) => query.append('tags', tag));
+    const query = new URLSearchParams({ allTime: 'true' });
+    const selected = [...new Set(tagGroups.flat())];
+    selected.forEach((tag) => query.append('tags', tag));
     const controller = new AbortController();
     setTagError(null);
     setTagLoading(true);
@@ -510,11 +423,7 @@ function ResultsClientPage() {
     return () => controller.abort();
   }, [
     view,
-    periodQuery,
-    tagDivision,
-    tagRating,
-    tagDifficulty,
-    selectedTags,
+    tagGroups,
     revision,
   ]);
 
@@ -523,10 +432,7 @@ function ResultsClientPage() {
       setTagTasksLoading(false);
       return;
     }
-    const query = new URLSearchParams(periodQuery);
-    query.set('division', tagDivision);
-    if (tagRating) query.set('rating', tagRating);
-    if (tagDifficulty) query.set('difficulty', tagDifficulty);
+    const query = new URLSearchParams({ allTime: 'true' });
     const controller = new AbortController();
     setTagTasks([]);
     setTagTasksError(null);
@@ -550,19 +456,15 @@ function ResultsClientPage() {
     view,
     selectedUser,
     selectedTag,
-    periodQuery,
-    tagDivision,
-    tagRating,
-    tagDifficulty,
     revision,
   ]);
 
-  function applyFilters() {
+  function commitDraftFilters() {
     const preset = datePresets.find((value) => {
       const dates = presetRange(value);
       return dates.from === draft.from && dates.to === draft.to;
     });
-    setQueryParams({
+    const next = {
       range: preset ?? null,
       ...(preset
         ? {
@@ -579,8 +481,26 @@ function ResultsClientPage() {
       tagRating: draft.rating || null,
       tagDifficulty: draft.difficulty || null,
       tags: draft.tags.length > 0 ? draft.tags : null,
-    });
+    };
+    const same = (key: string, value: string | number | null | string[]) => {
+      if (key === 'tags') {
+        const current = searchParams.getAll('tags');
+        const target = Array.isArray(value) ? value : [];
+        return current.length === target.length && current.every((item, i) => item === target[i]);
+      }
+      return (searchParams.get(key) ?? null) === (value === null ? null : String(value));
+    };
+    if (!Object.entries(next).every(([key, value]) => same(key, value as string | number | null | string[]))) {
+      setQueryParams(next);
+    }
   }
+
+  useEffect(() => {
+    if (!filtersReady) return;
+    const timeout = window.setTimeout(commitDraftFilters, 300);
+    return () => window.clearTimeout(timeout);
+  }, [filtersReady, draft, searchParams, setQueryParams]);
+
   function resetFilters() {
     setQueryParams({
       range: null,
@@ -627,16 +547,14 @@ function ResultsClientPage() {
       return sortDirection === 'asc' ? compare : -compare;
     });
   }
-  const nameCell = (handle: string, name: string, rating?: number | null) => (
+  const nameCell = (handle: string, name: string) => (
     <a
       href={`https://codeforces.com/profile/${encodeURIComponent(handle)}`}
       target="_blank"
       rel="noopener noreferrer"
       className={styles.plainLink}
-      style={ratingStyle(rating)}
-      title={rating ? `${handle} · ${rating}` : handle}
     >
-      {ratingContent(name || handle, rating)}
+      {name || handle}
     </a>
   );
   const matrixFields: {
@@ -705,53 +623,30 @@ function ResultsClientPage() {
     setSort('total', 'desc');
   };
   const problemCell = (
-    task: {
-      contestId: number;
-      index: string;
-      problemName?: string | null;
-      gym?: boolean;
-      source?: string;
-    },
+    task: { contestId: number; index: string; problemName?: string | null },
     fallback: string,
   ) => (
     <a
       className={styles.plainLink}
       target="_blank"
       rel="noopener noreferrer"
-      href={problemUrl({
-        contestId: task.contestId,
-        index: task.index,
-        gym: Boolean(task.gym),
-        source: task.source ?? '',
-      })}
+      href={`https://codeforces.com/contest/${task.contestId}/problem/${encodeURIComponent(task.index)}`}
     >
       {task.index}
-      {' - '}
+      {' — '}
       {task.problemName || fallback}
     </a>
   );
-  const contestCell = (
-    contest: number,
-    gym?: boolean,
-    source?: string,
-  ) => {
-    const href =
-      source?.toUpperCase() === 'IOI'
-        ? `https://ioi.contest.codeforces.com/group/32KGsXgiKA/contest/${contest}`
-        : gym
-          ? `https://codeforces.com/gym/${contest}`
-          : `https://codeforces.com/contest/${contest}`;
-    return (
-      <a
-        className={styles.plainLink}
-        target="_blank"
-        rel="noopener noreferrer"
-        href={href}
-      >
-        {contest}
-      </a>
-    );
-  };
+  const contestCell = (contest: number) => (
+    <a
+      className={styles.plainLink}
+      target="_blank"
+      rel="noopener noreferrer"
+      href={`https://codeforces.com/contest/${contest}`}
+    >
+      {contest}
+    </a>
+  );
   const ratingCell = (rating?: number | null) =>
     rating && rating > 0 ? rating : '—';
 
@@ -761,7 +656,7 @@ function ResultsClientPage() {
       key: 'name',
       header: t('results:matrix.name'),
       accessor: 'name',
-      render: (row) => nameCell(row.handle, row.name, row.rating),
+      render: (row) => nameCell(row.handle, row.name),
     },
     ...matrixFields.map((field) => ({
       key: field.value,
@@ -777,7 +672,7 @@ function ResultsClientPage() {
       key: 'name',
       header: t('results:matrix.name'),
       accessor: 'name',
-      render: (row) => nameCell(row.handle, row.name, row.rating),
+      render: (row) => nameCell(row.handle, row.name),
     },
     ...typeColumns.map((field) => ({
       key: field.key,
@@ -812,7 +707,7 @@ function ResultsClientPage() {
       key: 'contestId',
       header: t('results:tasks.contest'),
       accessor: 'contestId',
-      render: (task) => contestCell(task.contestId, task.gym, task.source),
+      render: (task) => contestCell(task.contestId),
     },
     {
       key: 'problemRating',
@@ -821,23 +716,27 @@ function ResultsClientPage() {
       render: (task) => ratingCell(task.problemRating),
     },
   ];
-  type TagUserRow = {
-    id: string;
-    handle: string;
-    name: string;
-    rating: number;
-  };
+  type TagUserRow = { id: string; handle: string; name: string };
+  const visibleTagGroups = new Set(tagGroups.map((group) => group.join(' + ')));
   const tagUsers: TagUserRow[] = [
     ...new Map(
-      tagRows.map((row) => [
-        row.handle,
-        {
-          id: row.handle,
-          handle: row.handle,
-          name: row.name,
-          rating: row.rating,
-        },
-      ]),
+      tagRows
+        .filter((row) => {
+          const canonicalTag = row.tag
+            .split(' + ')
+            .map((tag) => tag.trim())
+            .sort(
+              (a, b) =>
+                (tagPriority.get(a) ?? Number.MAX_SAFE_INTEGER) -
+                (tagPriority.get(b) ?? Number.MAX_SAFE_INTEGER),
+            )
+            .join(' + ');
+          return visibleTagGroups.has(canonicalTag);
+        })
+        .map((row) => [
+          row.handle,
+          { id: row.handle, handle: row.handle, name: row.name },
+        ]),
     ).values(),
   ].sort((a, b) =>
     a.name.localeCompare(b.name, i18n.language, { sensitivity: 'base' }),
@@ -848,7 +747,7 @@ function ResultsClientPage() {
       header: t('results:matrix.name'),
       accessor: 'name',
       isSortable: false,
-      render: (user) => nameCell(user.handle, user.name, user.rating),
+      render: (user) => nameCell(user.handle, user.name),
     },
     ...tagGroups.map((group, index) => {
       const groupKey = group.join(' + ');
@@ -856,7 +755,7 @@ function ResultsClientPage() {
         key: groupKey,
         header: (
           <span className={styles.tagNumber} title={groupKey}>
-            {index + 1}
+          {tagGroupStart + index + 1}
           </span>
         ),
         accessor: 'id' as const,
@@ -898,7 +797,7 @@ function ResultsClientPage() {
       header: t('results:tasks.contest'),
       accessor: 'contestId',
       isSortable: false,
-      render: (task) => contestCell(task.contestId, task.gym, task.source),
+      render: (task) => contestCell(task.contestId),
     },
     {
       key: 'problemRating',
@@ -910,15 +809,10 @@ function ResultsClientPage() {
   ];
 
   const tagView = view === 'tags' || view === 'tagTasks';
-  const draftDivisions = [...new Set(tagLevels.map((level) => level.division))];
-  const draftMatchesApplied =
-    draft.division === tagDivision &&
-    draft.rating === tagRating &&
-    draft.difficulty === tagDifficulty;
 
   return (
     <div className="flex flex-col md:flex-row gap-8 items-start mt-6">
-      <div className={filterShellClassName}>
+      {!tagView && <div className={filterShellClassName}>
         <aside className={sidebarStyles.sidebar}>
           <div className={sidebarStyles.scrollArea}>
             <div className={sidebarStyles.section}>
@@ -1004,164 +898,8 @@ function ResultsClientPage() {
                 }
               />
             </div>
-            {tagView && (
-              <>
-                <div className={sidebarStyles.section}>
-                  <label
-                    htmlFor="results-division"
-                    className={sidebarStyles.title}
-                  >
-                    {t('problem:tableHeaders.division')}
-                  </label>
-                  <select
-                    id="results-division"
-                    className={sidebarStyles.inputText}
-                    value={draft.division}
-                    onChange={(e) =>
-                      setDraft((current) => ({
-                        ...current,
-                        division: e.target.value,
-                        rating: '',
-                        difficulty: '',
-                        tags: [],
-                      }))
-                    }
-                  >
-                    <option value="">{t('ladder:choose')}</option>
-                    {draftDivisions.map((division) => (
-                      <option key={division} value={division}>
-                        {division}
-                      </option>
-                    ))}
-                  </select>
-                  {!draft.division && (
-                    <p className={sidebarStyles.caption}>
-                      {t('ladder:selectLevel')}
-                    </p>
-                  )}
-                </div>
-                <div className={sidebarStyles.section}>
-                  <label
-                    htmlFor="results-rating"
-                    className={sidebarStyles.title}
-                  >
-                    {t('problem:tableHeaders.rating')}
-                  </label>
-                  <select
-                    id="results-rating"
-                    className={sidebarStyles.inputText}
-                    value={draft.rating}
-                    disabled={!draft.division}
-                    onChange={(e) =>
-                      setDraft((current) => ({
-                        ...current,
-                        rating: e.target.value,
-                        difficulty: '',
-                        tags: [],
-                      }))
-                    }
-                  >
-                    <option value="">{t('ladder:anyRating')}</option>
-                    {tagRatings.map((rating) => (
-                      <option key={rating} value={rating}>
-                        {rating || t('ladder:noRating')}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className={sidebarStyles.section}>
-                  <label
-                    htmlFor="results-difficulty"
-                    className={sidebarStyles.title}
-                  >
-                    {t('problem:tableHeaders.difficulty')}
-                  </label>
-                  <select
-                    id="results-difficulty"
-                    className={sidebarStyles.inputText}
-                    value={draft.difficulty}
-                    disabled={!draft.division}
-                    onChange={(e) =>
-                      setDraft((current) => ({
-                        ...current,
-                        difficulty: e.target.value,
-                        tags: [],
-                      }))
-                    }
-                  >
-                    <option value="">{t('ladder:anyDifficulty')}</option>
-                    {tagDifficulties.map((difficulty) => (
-                      <option key={difficulty} value={difficulty}>
-                        {difficulty}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {draft.division && (
-                  <div className={sidebarStyles.section}>
-                    <div className={sidebarStyles.title}>
-                      {t('problem:filters.tags')}
-                    </div>
-                    {availableTags.length === 0 ? (
-                      <p className={sidebarStyles.caption}>
-                        {t('results:tagMatrix.noTags')}
-                      </p>
-                    ) : (
-                      <CollapsibleGrid
-                        items={availableTags.map((tag) => tag.name)}
-                        columns={2}
-                        className={sidebarStyles.tagGrid}
-                        renderItem={(name) => {
-                          const tag = availableTags.find(
-                            (value) => value.name === name,
-                          );
-                          const label = `${name} (${tag?.priority ?? ''})`;
-                          return (
-                            <label
-                              key={name}
-                              className={sidebarStyles.gridItem}
-                              title={label}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={draft.tags.includes(name)}
-                                onChange={() =>
-                                  setDraft((current) => ({
-                                    ...current,
-                                    tags: current.tags.includes(name)
-                                      ? current.tags.filter(
-                                          (value) => value !== name,
-                                        )
-                                      : [...current.tags, name],
-                                  }))
-                                }
-                              />
-                              <span>{label}</span>
-                            </label>
-                          );
-                        }}
-                        expandLabel={t('problem:filters.showAll')}
-                        collapseLabel={t('problem:filters.collapse')}
-                      />
-                    )}
-                    {!draftMatchesApplied && (
-                      <p className={sidebarStyles.caption}>
-                        {t('problem:filters.apply')}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
           </div>
           <div className={sidebarStyles.applyWrapper}>
-            <button
-              type="button"
-              className={sidebarStyles.applyBtn}
-              onClick={applyFilters}
-            >
-              {t('problem:filters.apply')}
-            </button>
             <button
               type="button"
               className={sidebarStyles.resetBtn}
@@ -1184,7 +922,7 @@ function ResultsClientPage() {
         >
           <span aria-hidden="true">{isFiltersCollapsed ? '›' : '‹'}</span>
         </button>
-      </div>
+      </div>}
 
       <main className={`${styles.page} flex-1 w-full min-w-0`}>
         <h1 className="mb-6 text-center text-3xl font-bold">
@@ -1201,6 +939,7 @@ function ResultsClientPage() {
           <Link
             href={`/protocol?${protocolQuery.toString()}`}
             className="actionButton"
+            hidden={tagView}
           >
             {t('results:filters.protocol')}
           </Link>
@@ -1242,20 +981,121 @@ function ResultsClientPage() {
         <div key={view} className={styles.tabPanel}>
           {view === 'matrix' && (
             <>
+              <div className={styles.divisionTabs} role="group" aria-label={t('results:views.divisions')}>
+                {[
+                  { value: 'ALL', label: t('results:matrix.all') },
+                  { value: 'Div1', label: t('results:matrix.division', { number: 1 }) },
+                  { value: 'Div2', label: t('results:matrix.division', { number: 2 }) },
+                  { value: 'Div3', label: t('results:matrix.division', { number: 3 }) },
+                  { value: 'Div4', label: t('results:matrix.division', { number: 4 }) },
+                  { value: 'NONE', label: t('results:matrix.noDivision') },
+                ].map((division) => (
+                  <button
+                    key={division.value}
+                    type="button"
+                    aria-pressed={selectedDivision === division.value}
+                    className={selectedDivision === division.value ? styles.activeDivisionTab : ''}
+                    onClick={() => setSelectedDivision(division.value)}
+                  >
+                    {division.label}
+                  </button>
+                ))}
+              </div>
               <h2 className="mb-2 mt-6 text-xl font-bold">
                 {t('results:matrix.title')}
               </h2>
               <p className="mb-3 text-sm">{t('results:matrix.hint')}</p>
-              <Table
-                columns={matrixColumns}
-                data={sorted(matrixForDisplay).map((row) => ({
-                  ...row,
-                  id: row.handle,
-                }))}
-                isLoading={loading}
-                error={error}
-                {...tableSort}
-              />
+              {loading ? (
+                <GizmoSpinner />
+              ) : error ? (
+                <p className="py-8 text-center">{error.message}</p>
+              ) : standings.rows.length === 0 ? (
+                <p className="py-8 text-center">{t('results:empty')}</p>
+              ) : (
+                <div className={styles.standingsScroll}>
+                  <table className={styles.standingsTable}>
+                    <thead>
+                      <tr>
+                        <th title={t('results:standings.place')}>#</th>
+                        <th>{t('results:standings.name')}</th>
+                        <th>Log</th>
+                        <th>{t('results:standings.grade')}</th>
+                        <th title={t('results:standings.solvedHint')}>+</th>
+                        <th title={t('results:standings.attemptsHint')}>
+                          {t('results:standings.attemptsColumn')}
+                        </th>
+                        {standings.tasks.map((task, index) => (
+                          <th
+                            key={`${task.contestId}-${task.index}`}
+                            title={
+                              task.problemName ||
+                              `${task.contestId}${task.index}`
+                            }
+                          >
+                            <a
+                              href={`https://codeforces.com/contest/${task.contestId}/problem/${encodeURIComponent(task.index)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={styles.standingsTaskLink}
+                            >
+                              {index + 1}
+                            </a>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {standings.rows.map((row) => {
+                        const logQuery = new URLSearchParams({
+                          fYear: String(dateParams('f', fromDate).fyear),
+                          fMonth: String(dateParams('f', fromDate).fmonth),
+                          fDay: String(dateParams('f', fromDate).fday),
+                          tYear: String(dateParams('t', toDate).tyear),
+                          tMonth: String(dateParams('t', toDate).tmonth),
+                          tDay: String(dateParams('t', toDate).tday),
+                        });
+                        return (
+                          <tr key={row.handle}>
+                            <td>{row.place}</td>
+                            <td className={styles.standingsName}>
+                              {nameCell(row.handle, row.name)}
+                            </td>
+                            <td>
+                              <Link
+                                href={`/protocol/${encodeURIComponent(row.handle)}?${logQuery.toString()}`}
+                              >
+                                Log
+                              </Link>
+                            </td>
+                            <td>{row.grade || '—'}</td>
+                            <td>{row.solvedCount}</td>
+                            <td>{row.totalAttempts}</td>
+                            {row.results.map((cell, index) => (
+                              <td
+                                key={`${row.handle}-${index}`}
+                                className={
+                                  cell.status === 'solved'
+                                    ? styles.standingsSolved
+                                    : cell.status === 'attempted'
+                                      ? styles.standingsAttempted
+                                      : styles.standingsEmpty
+                                }
+                                title={
+                                  cell.status === 'empty'
+                                    ? ''
+                                    : `${cell.attempts} ${t('results:standings.attemptsHint')}`
+                                }
+                              >
+                                {cell.value}
+                              </td>
+                            ))}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </>
           )}
 
@@ -1332,26 +1172,76 @@ function ResultsClientPage() {
                 {t('results:tagMatrix.title')}
               </h2>
               <p className="mb-3 text-sm">{t('results:tagMatrix.hint')}</p>
-              {!tagDivision && (
-                <p className={sidebarStyles.caption}>
-                  {t('ladder:selectLevel')}
-                </p>
+              {tagGroupsError && (
+                <div role="alert" className="py-3 text-center">
+                  <p>{tagGroupsError.message}</p>
+                  <button
+                    type="button"
+                    className="actionButton mt-2"
+                    disabled={tagGroupsLoading}
+                    onClick={() => void fetchTagGroupPage(tagGroupStart)}
+                  >
+                    {t('results:filters.refresh')}
+                  </button>
+                </div>
               )}
-              {tagDivision && selectedTags.length === 0 && (
-                <p className={sidebarStyles.caption}>
-                  {t('results:tagMatrix.selectTags')}
-                </p>
-              )}
-              {tagDivision && selectedTags.length > 0 ? (
+              {tagGroupsTotal === 0 && !tagGroupsLoading ? (
+                <div className="text-center py-10">{t('common:noData')}</div>
+              ) : (
                 <Table
                   columns={tagColumns}
                   data={tagUsers}
-                  isLoading={tagLoading}
+                  isLoading={tagLoading || tagGroupsLoading}
                   error={tagError}
+                  stickyFirstColumn
                 />
-              ) : (
-                <div className="text-center py-10">{t('common:noData')}</div>
               )}
+              <div className={styles.tagPaging}>
+                <button
+                  type="button"
+                  className="actionButton"
+                  disabled={tagGroupsLoading || tagGroupStart === 0}
+                  onClick={() =>
+                    void fetchTagGroupPage(Math.max(0, tagGroupStart - 8))
+                  }
+                >
+                  {t('results:tagMatrix.previous8')}
+                </button>
+                <button
+                  type="button"
+                  className="actionButton"
+                  disabled={
+                    tagGroupsLoading ||
+                    tagGroupStart + tagGroups.length >= tagGroupsTotal
+                  }
+                  onClick={() =>
+                    void fetchTagGroupPage(tagGroupStart + tagGroups.length)
+                  }
+                >
+                  {t('results:tagMatrix.next8')}
+                </button>
+                <button
+                  type="button"
+                  className="actionButton"
+                  disabled={
+                    tagGroupsLoading ||
+                    tagGroupStart + tagGroups.length >= tagGroupsTotal
+                  }
+                  onClick={() =>
+                    void fetchTagGroupPage(
+                      tagGroupStart + tagGroups.length,
+                      true,
+                    )
+                  }
+                >
+                  {t('results:tagMatrix.loadMore8')}
+                </button>
+                <span className={styles.tagPagingCount}>
+                  {tagGroupsTotal > 0
+                    ? `${tagGroupStart + 1}–${tagGroupStart + tagGroups.length} / ${tagGroupsTotal}`
+                    : ''}
+                </span>
+              </div>
             </>
           )}
 
