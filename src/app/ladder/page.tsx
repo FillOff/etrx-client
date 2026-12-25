@@ -42,12 +42,7 @@ async function fetchAccountLadder([url]: readonly [
   return response.json();
 }
 
-function sameValues(left: string[], right: string[]) {
-  if (left.length !== right.length) return false;
-  const sortedLeft = [...left].sort();
-  const sortedRight = [...right].sort();
-  return sortedLeft.every((value, index) => value === sortedRight[index]);
-}
+type TagMode = 'only' | 'combo' | 'any';
 
 const navigationDivisions = ['Div4', 'Div3', 'Div2', 'Div1'] as const;
 
@@ -74,7 +69,15 @@ export default function LadderPage() {
   const division = params.get('division') || '';
   const difficulty = params.get('difficulty') || '';
   const selectedTags = params.getAll('tags');
-  const onlyTags = params.get('onlyTags') !== 'false';
+  const tagModeParam = params.get('tagMode');
+  const tagMode: TagMode =
+    tagModeParam === 'only' ||
+    tagModeParam === 'combo' ||
+    tagModeParam === 'any'
+      ? tagModeParam
+      : params.get('onlyTags') === 'false'
+        ? 'combo'
+        : 'only';
   const selectedRatings = params.getAll('rating').filter(Boolean);
   const selectedTagsKey = selectedTags.join('\n');
   const selectedRatingsKey = selectedRatings.join('\n');
@@ -89,22 +92,6 @@ export default function LadderPage() {
   const [showTags, setShowTags] = useState(false);
   const [startOffset, setStartOffset] = useState(0);
   const [showAll, setShowAll] = useState(false);
-  const [draft, setDraft] = useState({
-    division,
-    rating: selectedRatings,
-    difficulty,
-    tags: selectedTags,
-    onlyTags,
-  });
-  useEffect(() => {
-    setDraft({
-      division,
-      rating: selectedRatingsKey ? selectedRatingsKey.split('\n') : [],
-      difficulty,
-      tags: selectedTagsKey ? selectedTagsKey.split('\n') : [],
-      onlyTags,
-    });
-  }, [division, selectedRatingsKey, difficulty, selectedTagsKey, onlyTags]);
 
   // Guests and users without saved ladder preferences start at division 4 / rating 800.
   useEffect(() => {
@@ -117,37 +104,29 @@ export default function LadderPage() {
     });
   }, [preferencesReady, division, setQueryParams]);
 
-  const ratingQuery = new URLSearchParams({ division: draft.division });
+  const ratingQuery = new URLSearchParams({ division });
   const ratings = useSWR(
-    preferencesReady && draft.division
+    preferencesReady && division
       ? ladderApi + '/ratings?' + ratingQuery
       : null,
     fetchLadderData<number[]>,
   );
   useEffect(() => {
     if (!preferencesReady || !ratings.data) return;
-    const invalid = draft.rating.some(
+    const currentRatings = selectedRatingsKey
+      ? selectedRatingsKey.split('\n')
+      : [];
+    const invalid = currentRatings.some(
       (value) => !ratings.data!.includes(Number(value)),
     );
     if (!invalid) return;
-    const valid = draft.rating.filter((value) =>
+    const valid = currentRatings.filter((value) =>
       ratings.data!.includes(Number(value)),
     );
-    setDraft((current) => ({ ...current, rating: valid }));
-    if (
-      draft.division === division &&
-      sameValues(
-        draft.rating,
-        selectedRatingsKey ? selectedRatingsKey.split('\n') : [],
-      )
-    )
-      setQueryParams({ rating: valid.length > 0 ? valid : null });
+    setQueryParams({ rating: valid.length > 0 ? valid : null });
   }, [
     preferencesReady,
     ratings.data,
-    draft.rating,
-    draft.division,
-    division,
     selectedRatingsKey,
     setQueryParams,
   ]);
@@ -168,10 +147,10 @@ export default function LadderPage() {
       return Promise.all(urls.map((url) => fetchLadderData<number[]>(url)));
     },
   );
-  const difficultyQuery = new URLSearchParams({ division: draft.division });
-  for (const rating of draft.rating) difficultyQuery.append('rating', rating);
+  const difficultyQuery = new URLSearchParams({ division });
+  for (const rating of selectedRatings) difficultyQuery.append('rating', rating);
   const difficulties = useSWR(
-    preferencesReady && draft.division
+    preferencesReady && division
       ? ladderApi + '/difficulties?' + difficultyQuery
       : null,
     fetchLadderData<number[]>,
@@ -180,28 +159,13 @@ export default function LadderPage() {
     if (
       preferencesReady &&
       difficulties.data &&
-      draft.difficulty &&
-      !difficulties.data.includes(Number(draft.difficulty))
-    ) {
-      setDraft((current) => ({ ...current, difficulty: '' }));
-      if (
-        draft.division === division &&
-        sameValues(
-          draft.rating,
-          selectedRatingsKey ? selectedRatingsKey.split('\n') : [],
-        ) &&
-        draft.difficulty === difficulty
-      )
-        setQueryParams({ difficulty: null });
-    }
+      difficulty &&
+      !difficulties.data.includes(Number(difficulty))
+    )
+      setQueryParams({ difficulty: null });
   }, [
     preferencesReady,
     difficulties.data,
-    draft.difficulty,
-    draft.division,
-    draft.rating,
-    division,
-    selectedRatingsKey,
     difficulty,
     setQueryParams,
   ]);
@@ -344,11 +308,6 @@ export default function LadderPage() {
     });
   }
 
-  const draftMatchesApplied =
-    draft.division === division &&
-    draft.difficulty === difficulty &&
-    sameValues(draft.rating, selectedRatings);
-
   const divisionSummary = division
     ? divisionLabel(
         division,
@@ -367,56 +326,43 @@ export default function LadderPage() {
       : '';
 
   function changeDivision(value: string) {
-    setDraft((current) => ({
-      ...current,
-      division: value,
-      rating: [],
-      difficulty: '',
-      tags: current.tags,
-    }));
+    setQueryParams({
+      division: value || ladderDefaultDivision,
+      rating: null,
+      difficulty: null,
+    });
   }
 
   function changeRating(value: string[]) {
-    setDraft((current) => ({ ...current, rating: value }));
+    setQueryParams({ rating: value.length > 0 ? value : null });
   }
 
   function changeDifficulty(value: string) {
-    setDraft((current) => ({ ...current, difficulty: value }));
+    setQueryParams({ difficulty: value || null });
+  }
+
+  function changeTagMode(mode: TagMode) {
+    setQueryParams({
+      tagMode: mode === 'only' ? null : mode,
+      onlyTags: null,
+    });
   }
 
   function toggleTag(tag: string) {
-    setDraft((current) => ({
-      ...current,
-      tags: current.tags.includes(tag)
-        ? current.tags.filter((value) => value !== tag)
-        : [...current.tags, tag],
-    }));
-  }
-
-  function applyFilters() {
-    setQueryParams({
-      division: draft.division || ladderDefaultDivision,
-      rating: draft.rating.length > 0 ? draft.rating : null,
-      difficulty: draft.difficulty || null,
-      tags: draft.tags.length > 0 ? draft.tags : null,
-      onlyTags: draft.onlyTags ? null : 'false',
-    });
+    const next = selectedTags.includes(tag)
+      ? selectedTags.filter((value) => value !== tag)
+      : [...selectedTags, tag];
+    setQueryParams({ tags: next.length > 0 ? next : null });
   }
 
   function resetFilters() {
-    setDraft({
-      division: ladderDefaultDivision,
-      rating: [String(ladderDefaultRating)],
-      difficulty: '',
-      tags: [],
-      onlyTags: true,
-    });
     setShowTags(false);
     setQueryParams({
       division: ladderDefaultDivision,
       rating: [String(ladderDefaultRating)],
       difficulty: null,
       tags: null,
+      tagMode: null,
       onlyTags: null,
     });
   }
@@ -498,7 +444,7 @@ export default function LadderPage() {
                   </span>
                   <select
                     className={sidebarStyles.inputText}
-                    value={draft.division}
+                    value={division}
                     onChange={(e) => changeDivision(e.target.value)}
                   >
                     {divisionOptions.map((value) => (
@@ -512,7 +458,7 @@ export default function LadderPage() {
                     ))}
                   </select>
                 </label>
-                {Boolean(levels.data?.length) && !draft.division && (
+                {Boolean(levels.data?.length) && !division && (
                   <p className={sidebarStyles.caption}>
                     {t('ladder:selectLevel')}
                   </p>
@@ -525,10 +471,10 @@ export default function LadderPage() {
                   </span>
                   <RatingMultiSelect
                     options={ratings.data || []}
-                    value={draft.rating}
+                    value={selectedRatings}
                     onChange={changeRating}
                     disabled={
-                      !draft.division ||
+                      !division ||
                       ratings.isLoading ||
                       Boolean(ratings.error)
                     }
@@ -545,11 +491,11 @@ export default function LadderPage() {
                   <select
                     className={sidebarStyles.inputText}
                     disabled={
-                      !draft.division ||
+                      !division ||
                       difficulties.isLoading ||
                       Boolean(difficulties.error)
                     }
-                    value={draft.difficulty}
+                    value={difficulty}
                     onChange={(e) => changeDifficulty(e.target.value)}
                   >
                     <option value="">{t('ladder:anyDifficulty')}</option>
@@ -559,7 +505,7 @@ export default function LadderPage() {
                   </select>
                 </label>
               </div>
-              {preferencesReady && firstPage && draftMatchesApplied && (
+              {preferencesReady && firstPage && (
                 <div className={sidebarStyles.section}>
                   <div className={sidebarStyles.title}>
                     {t('problem:filters.tags')}
@@ -568,26 +514,32 @@ export default function LadderPage() {
                     <button
                       type="button"
                       className={`${sidebarStyles.swBtn} ${
-                        !draft.onlyTags ? sidebarStyles.active : ''
+                        tagMode === 'any' ? sidebarStyles.active : ''
                       }`}
                       title={t('ladder:tagModeAnyHint')}
-                      onClick={() =>
-                        setDraft((current) => ({ ...current, onlyTags: false }))
-                      }
+                      onClick={() => changeTagMode('any')}
                     >
-                      {t('problem:filters:any')}
+                      {t('ladder:tagModeAny')}
                     </button>
                     <button
                       type="button"
                       className={`${sidebarStyles.swBtn} ${
-                        draft.onlyTags ? sidebarStyles.active : ''
+                        tagMode === 'combo' ? sidebarStyles.active : ''
+                      }`}
+                      title={t('ladder:tagModeComboHint')}
+                      onClick={() => changeTagMode('combo')}
+                    >
+                      {t('ladder:tagModeCombo')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`${sidebarStyles.swBtn} ${
+                        tagMode === 'only' ? sidebarStyles.active : ''
                       }`}
                       title={t('ladder:tagModeOnlyHint')}
-                      onClick={() =>
-                        setDraft((current) => ({ ...current, onlyTags: true }))
-                      }
+                      onClick={() => changeTagMode('only')}
                     >
-                      {t('problem:filters:only')}
+                      {t('ladder:tagModeOnly')}
                     </button>
                   </div>
                   <button
@@ -601,9 +553,9 @@ export default function LadderPage() {
                         ? t('ladder:hideTags')
                         : t('ladder:showTags')}
                     </span>
-                    {draft.tags.length > 0 && (
+                    {selectedTags.length > 0 && (
                       <span className={styles.tagsCount}>
-                        {draft.tags.length}
+                        {selectedTags.length}
                       </span>
                     )}
                   </button>
@@ -625,7 +577,7 @@ export default function LadderPage() {
                           >
                             <input
                               type="checkbox"
-                              checked={draft.tags.includes(name)}
+                              checked={selectedTags.includes(name)}
                               onChange={() => toggleTag(name)}
                             />
                             <span>{label}</span>
@@ -640,14 +592,7 @@ export default function LadderPage() {
               )}
             </fieldset>
             <div className={sidebarStyles.applyWrapper}>
-              <button
-                type="button"
-                className={sidebarStyles.applyBtn}
-                disabled={!preferencesReady}
-                onClick={applyFilters}
-              >
-                {t('problem:filters.apply')}
-              </button>
+
               <button
                 type="button"
                 className={sidebarStyles.resetBtn}

@@ -53,8 +53,10 @@ function ReportClientPage() {
   for (const rating of ratings) requestQuery.append('rating', rating);
   if (difficulty) requestQuery.set('difficulty', difficulty);
   for (const tag of tags) requestQuery.append('tags', tag);
-  if (searchParams.get('onlyTags') === 'false')
-    requestQuery.set('onlyTags', 'false');
+  for (const key of ['tagMode', 'onlyTags']) {
+    const value = searchParams.get(key);
+    if (value) requestQuery.set(key, value);
+  }
   requestQuery.set('exactTags', branchMode ? 'true' : 'false');
   requestQuery.set('lang', currentLanguage);
   const reportUrl = `${ladderApi}/report?${requestQuery.toString()}`;
@@ -128,8 +130,10 @@ function ReportClientPage() {
   for (const rating of ratings) backQuery.append('rating', rating);
   if (difficulty) backQuery.set('difficulty', difficulty);
   for (const tag of tags) backQuery.append('tags', tag);
-  if (searchParams.get('onlyTags') === 'false')
-    backQuery.set('onlyTags', 'false');
+  for (const key of ['tagMode', 'onlyTags']) {
+    const value = searchParams.get(key);
+    if (value) backQuery.set(key, value);
+  }
   const backHref = `/ladder?${backQuery.toString()}`;
 
   const ratingText =
