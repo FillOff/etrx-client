@@ -26,6 +26,7 @@
   "reportTitle": "Решения участников",
   "reportParticipant": "Участник",
   "reportChooseTags": "Выберите теги",
+  "reportTagMode": "Режим тегов",
   "reportTagSearch": "Поиск тега...",
   "reportSelected": "Выбранные теги",
   "reportClearTags": "Очистить",

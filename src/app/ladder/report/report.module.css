@@ -89,6 +89,54 @@
   margin-bottom: 10px;
 }
 
+.modeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.modeSwitcher {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--background-shade1);
+  border-radius: 6px;
+  background: var(--background);
+}
+
+.modeBtn {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--foreground-shade);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.modeBtn:hover {
+  background: var(--background-shade);
+  color: var(--foreground);
+}
+
+.modeBtnActive,
+.modeBtnActive:hover {
+  background: var(--main);
+  color: var(--main-white);
+}
+
+.modeBtn:focus-visible {
+  outline: 2px solid var(--main);
+  outline-offset: 2px;
+}
+
 .searchInput {
   width: 100%;
   max-width: 360px;

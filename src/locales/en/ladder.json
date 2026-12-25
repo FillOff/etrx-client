@@ -26,6 +26,7 @@
   "reportTitle": "Participant solutions",
   "reportParticipant": "Participant",
   "reportChooseTags": "Choose tags",
+  "reportTagMode": "Tag mode",
   "reportTagSearch": "Search tags...",
   "reportSelected": "Selected tags",
   "reportClearTags": "Clear",

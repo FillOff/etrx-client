@@ -25,6 +25,8 @@ import {
 import styles from './report.module.css';
 import { ratingContent, ratingStyle } from '@/libs/rating';
 
+type TagMode = 'only' | 'combo' | 'any';
+
 function ReportClientPage() {
   const { t, i18n } = useTranslation();
   const searchParams = useSearchParams();
@@ -46,6 +48,15 @@ function ReportClientPage() {
   const tags = searchParams.getAll('tags').filter(Boolean);
   const tagKey = tags.join('\n');
   const branchMode = searchParams.get('exactTags') === 'true';
+  const tagModeParam = searchParams.get('tagMode');
+  const tagMode: TagMode =
+    tagModeParam === 'only' ||
+    tagModeParam === 'combo' ||
+    tagModeParam === 'any'
+      ? tagModeParam
+      : searchParams.get('onlyTags') === 'false'
+        ? 'combo'
+        : 'only';
   const currentLanguage = i18n.language || 'ru';
 
   const requestQuery = new URLSearchParams();
@@ -53,10 +64,7 @@ function ReportClientPage() {
   for (const rating of ratings) requestQuery.append('rating', rating);
   if (difficulty) requestQuery.set('difficulty', difficulty);
   for (const tag of tags) requestQuery.append('tags', tag);
-  for (const key of ['tagMode', 'onlyTags']) {
-    const value = searchParams.get(key);
-    if (value) requestQuery.set(key, value);
-  }
+  if (tagMode !== 'only') requestQuery.set('tagMode', tagMode);
   requestQuery.set('exactTags', branchMode ? 'true' : 'false');
   requestQuery.set('lang', currentLanguage);
   const reportUrl = `${ladderApi}/report?${requestQuery.toString()}`;
@@ -130,10 +138,7 @@ function ReportClientPage() {
   for (const rating of ratings) backQuery.append('rating', rating);
   if (difficulty) backQuery.set('difficulty', difficulty);
   for (const tag of tags) backQuery.append('tags', tag);
-  for (const key of ['tagMode', 'onlyTags']) {
-    const value = searchParams.get(key);
-    if (value) backQuery.set(key, value);
-  }
+  if (tagMode !== 'only') backQuery.set('tagMode', tagMode);
   const backHref = `/ladder?${backQuery.toString()}`;
 
   const ratingText =
@@ -144,6 +149,23 @@ function ReportClientPage() {
         )
       : t('ladder:anyRating');
   const tagsTitle = tags.length > 0 ? tags.join(' + ') : t('ladder:noTags');
+  const tagModes: { value: TagMode; label: string; hint: string }[] = [
+    {
+      value: 'any',
+      label: t('ladder:tagModeAny'),
+      hint: t('ladder:tagModeAnyHint'),
+    },
+    {
+      value: 'combo',
+      label: t('ladder:tagModeCombo'),
+      hint: t('ladder:tagModeComboHint'),
+    },
+    {
+      value: 'only',
+      label: t('ladder:tagModeOnly'),
+      hint: t('ladder:tagModeOnlyHint'),
+    },
+  ];
 
   function replaceQuery(change: (next: URLSearchParams) => void) {
     const next = new URLSearchParams(searchParams.toString());
@@ -192,6 +214,14 @@ function ReportClientPage() {
     });
   }
 
+  function changeTagMode(mode: TagMode) {
+    replaceQuery((next) => {
+      next.delete('onlyTags');
+      if (mode === 'only') next.delete('tagMode');
+      else next.set('tagMode', mode);
+    });
+  }
+
   function scrollToTop() {
     topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -225,7 +255,15 @@ function ReportClientPage() {
       observer.disconnect();
       window.removeEventListener('resize', update);
     };
-  }, [data, tagKey, ratingKey, difficulty, division, currentLanguage]);
+  }, [
+    data,
+    tagKey,
+    tagMode,
+    ratingKey,
+    difficulty,
+    division,
+    currentLanguage,
+  ]);
 
   function handleTableScroll() {
     const table = tableScrollRef.current;
@@ -342,6 +380,31 @@ function ReportClientPage() {
             <h2 className={styles.sectionTitle}>
               {t('ladder:reportChooseTags')}
             </h2>
+            <div className={styles.modeRow}>
+              <span className={styles.filterLabel}>
+                {t('ladder:reportTagMode')}
+              </span>
+              <div
+                className={styles.modeSwitcher}
+                role="group"
+                aria-label={t('ladder:reportTagMode')}
+              >
+                {tagModes.map((mode) => (
+                  <button
+                    key={mode.value}
+                    type="button"
+                    className={`${styles.modeBtn} ${
+                      tagMode === mode.value ? styles.modeBtnActive : ''
+                    }`}
+                    aria-pressed={tagMode === mode.value}
+                    title={mode.hint}
+                    onClick={() => changeTagMode(mode.value)}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <input
               type="search"
               className={styles.searchInput}
