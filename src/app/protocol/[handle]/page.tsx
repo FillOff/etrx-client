@@ -24,6 +24,7 @@ import {
   UserTaskProtocol,
   UserTaskProtocolForTable,
 } from '../../models/Submission';
+import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import BackButton from '@/app/components/back-button';
 import { User } from '@/app/models/User';
@@ -33,7 +34,7 @@ import {
   LadderReport,
   ladderApi,
   problemUrl,
-  submissionUrl,
+  solutionViewerHref,
 } from '@/app/services/ladder';
 
 function ProtocolClientPage() {
@@ -251,6 +252,10 @@ function TaskProtocolClientPage({ handle }: { handle: string }) {
     };
   }, [handle]);
 
+  const displayName = user
+    ? `${user.lastName} ${user.firstName}`.trim() || handle
+    : handle;
+
   const columns: Column<UserTaskProtocolForTable>[] = useMemo(
     () => [
       {
@@ -298,15 +303,18 @@ function TaskProtocolClientPage({ handle }: { handle: string }) {
           };
           if (item.submissionId == null) return <span style={style}>{label}</span>;
           return (
-            <a
-              href={submissionUrl(item, item.submissionId)}
+            <Link
+              href={solutionViewerHref(item, item.submissionId, {
+                handle,
+                name: displayName,
+              })}
               target="_blank"
               rel="noopener noreferrer"
               style={style}
               className="underline"
             >
               {label}
-            </a>
+            </Link>
           );
         },
       },
@@ -321,7 +329,7 @@ function TaskProtocolClientPage({ handle }: { handle: string }) {
         accessor: 'participantType',
       },
     ],
-    [t],
+    [t, handle, displayName],
   );
 
   const tableData: UserTaskProtocolForTable[] = submissions.map(
@@ -330,9 +338,6 @@ function TaskProtocolClientPage({ handle }: { handle: string }) {
       id: `${submission.submissionId}-${index}`,
     }),
   );
-  const displayName = user
-    ? `${user.lastName} ${user.firstName}`.trim() || handle
-    : handle;
 
   return (
     <>

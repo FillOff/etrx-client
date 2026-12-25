@@ -1,5 +1,5 @@
 export const authLimits = {
-  maxEmailLength: 20,
+  maxEmailLength: 40,
   maxLoginEmailLength: 256,
   maxNameLength: 20,
   minHandleLength: 3,
