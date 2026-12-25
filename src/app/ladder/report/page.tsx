@@ -548,17 +548,29 @@ function ReportClientPage() {
                               row.solvedSubmissionIds?.[index];
                             const failedSubmissionId =
                               row.failedSubmissionIds?.[index];
+                            const participant = {
+                              handle: row.handle,
+                              name: fullName || row.handle,
+                            };
                             const solvedHref =
                               status === 'solved' &&
                               task &&
                               submissionId != null
-                                ? solutionViewerHref(task, submissionId)
+                                ? solutionViewerHref(
+                                    task,
+                                    submissionId,
+                                    participant,
+                                  )
                                 : undefined;
                             const failedHref =
                               status === 'failed' &&
                               task &&
                               failedSubmissionId != null
-                                ? solutionViewerHref(task, failedSubmissionId)
+                                ? solutionViewerHref(
+                                    task,
+                                    failedSubmissionId,
+                                    participant,
+                                  )
                                 : undefined;
                             const cellHref = solvedHref ?? failedHref;
                             const cellLabel =

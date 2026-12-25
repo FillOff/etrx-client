@@ -101,6 +101,9 @@ function SolutionViewer() {
   const submissionId = searchParams.get('submissionId') || '';
   const gym = searchParams.get('gym') === 'true';
   const source = searchParams.get('source') || '';
+  const participantName = searchParams.get('name')?.trim() || '';
+  const participantHandle = searchParams.get('handle')?.trim() || '';
+  const participantLabel = participantName || participantHandle;
   const valid =
     /^\d+$/.test(contestId) && /^\d+$/.test(submissionId) && contestId !== '';
 
@@ -159,6 +162,18 @@ function SolutionViewer() {
     >
       <div className={styles.toolbar}>
         <span className={styles.title}>{t('ladder:solutionTitle')}</span>
+        {participantLabel && (
+          <span
+            className={styles.participant}
+            title={t('ladder:solutionParticipantHint')}
+          >
+            {participantLabel}
+            {participantHandle &&
+              participantHandle !== participantLabel && (
+                <span className={styles.handle}>{participantHandle}</span>
+              )}
+          </span>
+        )}
         <span className={styles.meta}>
           #{submissionId} · contest {contestId}
         </span>

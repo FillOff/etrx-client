@@ -252,6 +252,10 @@ function TaskProtocolClientPage({ handle }: { handle: string }) {
     };
   }, [handle]);
 
+  const displayName = user
+    ? `${user.lastName} ${user.firstName}`.trim() || handle
+    : handle;
+
   const columns: Column<UserTaskProtocolForTable>[] = useMemo(
     () => [
       {
@@ -300,7 +304,10 @@ function TaskProtocolClientPage({ handle }: { handle: string }) {
           if (item.submissionId == null) return <span style={style}>{label}</span>;
           return (
             <Link
-              href={solutionViewerHref(item, item.submissionId)}
+              href={solutionViewerHref(item, item.submissionId, {
+                handle,
+                name: displayName,
+              })}
               target="_blank"
               rel="noopener noreferrer"
               style={style}
@@ -322,7 +329,7 @@ function TaskProtocolClientPage({ handle }: { handle: string }) {
         accessor: 'participantType',
       },
     ],
-    [t],
+    [t, handle, displayName],
   );
 
   const tableData: UserTaskProtocolForTable[] = submissions.map(
@@ -331,9 +338,6 @@ function TaskProtocolClientPage({ handle }: { handle: string }) {
       id: `${submission.submissionId}-${index}`,
     }),
   );
-  const displayName = user
-    ? `${user.lastName} ${user.firstName}`.trim() || handle
-    : handle;
 
   return (
     <>

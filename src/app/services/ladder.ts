@@ -164,6 +164,7 @@ export function submissionUrl(
 export function solutionViewerHref(
   problem: { contestId: number; gym?: boolean; source?: string },
   submissionId: number | string,
+  participant?: { handle?: string; name?: string },
 ) {
   const query = new URLSearchParams({
     contestId: String(problem.contestId),
@@ -171,6 +172,10 @@ export function solutionViewerHref(
   });
   if (problem.gym) query.set('gym', 'true');
   if (problem.source) query.set('source', problem.source);
+  const handle = participant?.handle?.trim();
+  const name = participant?.name?.trim();
+  if (handle) query.set('handle', handle);
+  if (name) query.set('name', name);
   return `/solution?${query.toString()}`;
 }
 

@@ -30,6 +30,27 @@
   font-weight: 700;
 }
 
+.participant {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 12px;
+  border-radius: 8px;
+  background: #eef2ff;
+  color: #1f2937;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.handle {
+  color: #6b7280;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
 .meta {
   color: #6b7280;
   font-size: 0.9rem;
