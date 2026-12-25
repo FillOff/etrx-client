@@ -5,6 +5,33 @@
   "author": "Author",
   "updates": [
     {
+      "date": "25.12.2026",
+      "author": "ETRX Team",
+      "items": [
+        {
+          "type": "Added",
+          "details": [
+            "Viewing participant solutions in a new tab as an image — with the participant's name and without the ability to copy the code",
+            "Three tag filter modes in the task ladder and report: Any, Combo and Only",
+            "Tag mode switcher directly in the Participant Solutions report"
+          ]
+        },
+        {
+          "type": "Updated/Changed",
+          "details": [
+            "Task ladder filters are applied and saved immediately on selection, without the Apply button",
+            "Increased the email length limit in the profile (up to 40 characters); long emails wrap to a new line"
+          ]
+        },
+        {
+          "type": "Fixed",
+          "details": [
+            "Fixed the Results by Tags table and opening the task list by clicking a number"
+          ]
+        }
+      ]
+    },
+    {
       "date": "21.12.2026",
       "author": "Арсений",
       "items": [
