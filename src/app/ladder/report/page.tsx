@@ -20,7 +20,7 @@ import {
   ladderDefaultDivision,
   participantProtocolHref,
   problemUrl,
-  submissionUrl,
+  solutionViewerHref,
 } from '@/app/services/ladder';
 import styles from './report.module.css';
 import { ratingContent, ratingStyle } from '@/libs/rating';
@@ -53,6 +53,8 @@ function ReportClientPage() {
   for (const rating of ratings) requestQuery.append('rating', rating);
   if (difficulty) requestQuery.set('difficulty', difficulty);
   for (const tag of tags) requestQuery.append('tags', tag);
+  if (searchParams.get('onlyTags') === 'false')
+    requestQuery.set('onlyTags', 'false');
   requestQuery.set('exactTags', branchMode ? 'true' : 'false');
   requestQuery.set('lang', currentLanguage);
   const reportUrl = `${ladderApi}/report?${requestQuery.toString()}`;
@@ -126,6 +128,8 @@ function ReportClientPage() {
   for (const rating of ratings) backQuery.append('rating', rating);
   if (difficulty) backQuery.set('difficulty', difficulty);
   for (const tag of tags) backQuery.append('tags', tag);
+  if (searchParams.get('onlyTags') === 'false')
+    backQuery.set('onlyTags', 'false');
   const backHref = `/ladder?${backQuery.toString()}`;
 
   const ratingText =
@@ -544,13 +548,13 @@ function ReportClientPage() {
                               status === 'solved' &&
                               task &&
                               submissionId != null
-                                ? submissionUrl(task, submissionId)
+                                ? solutionViewerHref(task, submissionId)
                                 : undefined;
                             const failedHref =
                               status === 'failed' &&
                               task &&
                               failedSubmissionId != null
-                                ? submissionUrl(task, failedSubmissionId)
+                                ? solutionViewerHref(task, failedSubmissionId)
                                 : undefined;
                             const cellHref = solvedHref ?? failedHref;
                             const cellLabel =
@@ -584,7 +588,7 @@ function ReportClientPage() {
                                 }
                               >
                                 {cellHref ? (
-                                  <a
+                                  <Link
                                     className={styles.submissionLink}
                                     href={cellHref}
                                     target="_blank"
@@ -596,7 +600,7 @@ function ReportClientPage() {
                                     }
                                   >
                                     {cellLabel}
-                                  </a>
+                                  </Link>
                                 ) : status === 'solved' ||
                                   status === 'failed' ? (
                                   <span

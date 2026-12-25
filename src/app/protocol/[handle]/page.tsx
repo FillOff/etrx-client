@@ -24,6 +24,7 @@ import {
   UserTaskProtocol,
   UserTaskProtocolForTable,
 } from '../../models/Submission';
+import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import BackButton from '@/app/components/back-button';
 import { User } from '@/app/models/User';
@@ -33,7 +34,7 @@ import {
   LadderReport,
   ladderApi,
   problemUrl,
-  submissionUrl,
+  solutionViewerHref,
 } from '@/app/services/ladder';
 
 function ProtocolClientPage() {
@@ -298,15 +299,15 @@ function TaskProtocolClientPage({ handle }: { handle: string }) {
           };
           if (item.submissionId == null) return <span style={style}>{label}</span>;
           return (
-            <a
-              href={submissionUrl(item, item.submissionId)}
+            <Link
+              href={solutionViewerHref(item, item.submissionId)}
               target="_blank"
               rel="noopener noreferrer"
               style={style}
               className="underline"
             >
               {label}
-            </a>
+            </Link>
           );
         },
       },

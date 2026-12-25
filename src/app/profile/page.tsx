@@ -222,7 +222,7 @@ function InfoSection() {
             )}
           </dd>
           <dt>{t('info.email')}</dt>
-          <dd>{auth.email ?? '—'}</dd>
+          <dd className={styles.emailText}>{auth.email ?? '—'}</dd>
           <dt>{t('info.handle')}</dt>
           <dd>{auth.handle ?? t('info.notLinked')}</dd>
         </dl>
@@ -367,6 +367,8 @@ function AccountsSection() {
           <label htmlFor="profile-email">{t('accounts.email')}</label>
           <input
             id="profile-email"
+            className={styles.emailInput}
+            size={40}
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}

@@ -36,7 +36,14 @@
   "reportLoadFailed": "Could not load the report.",
   "reportRetry": "Retry",
   "reportTasks": "Tasks",
-  "openSubmission": "Open submission on Codeforces",
+  "openSubmission": "Open submission as image",
+  "tagModeAnyHint": "Problems containing all selected tags plus any other tags",
+  "tagModeOnlyHint": "Problems with exactly the selected tags and no others",
+  "solutionTitle": "Solution viewer",
+  "solutionLoading": "Loading solution…",
+  "solutionLoadFailed": "Could not load the solution source code. Codeforces may be temporarily unavailable — try refreshing the page.",
+  "solutionRetry": "Retry",
+  "solutionImageHint": "The solution is rendered as an image. Text selection is disabled.",
   "prevLevel": "Back",
   "nextLevel": "Next",
   "levelNavigation": "Level navigation",
@@ -53,5 +60,5 @@
   "reportSolvedHint": "Number of solved problems",
   "reportAttemptsHint": "Total attempts for these problems, including failed ones",
   "openProtocol": "Open participant protocol for these problems",
-  "openFailedSubmission": "Open the latest failed attempt on Codeforces"
+  "openFailedSubmission": "Open the latest failed attempt as image"
 }

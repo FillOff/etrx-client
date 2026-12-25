@@ -74,6 +74,7 @@ export default function LadderPage() {
   const division = params.get('division') || '';
   const difficulty = params.get('difficulty') || '';
   const selectedTags = params.getAll('tags');
+  const onlyTags = params.get('onlyTags') !== 'false';
   const selectedRatings = params.getAll('rating').filter(Boolean);
   const selectedTagsKey = selectedTags.join('\n');
   const selectedRatingsKey = selectedRatings.join('\n');
@@ -93,6 +94,7 @@ export default function LadderPage() {
     rating: selectedRatings,
     difficulty,
     tags: selectedTags,
+    onlyTags,
   });
   useEffect(() => {
     setDraft({
@@ -100,8 +102,9 @@ export default function LadderPage() {
       rating: selectedRatingsKey ? selectedRatingsKey.split('\n') : [],
       difficulty,
       tags: selectedTagsKey ? selectedTagsKey.split('\n') : [],
+      onlyTags,
     });
-  }, [division, selectedRatingsKey, difficulty, selectedTagsKey]);
+  }, [division, selectedRatingsKey, difficulty, selectedTagsKey, onlyTags]);
 
   // Guests and users without saved ladder preferences start at division 4 / rating 800.
   useEffect(() => {
@@ -396,6 +399,7 @@ export default function LadderPage() {
       rating: draft.rating.length > 0 ? draft.rating : null,
       difficulty: draft.difficulty || null,
       tags: draft.tags.length > 0 ? draft.tags : null,
+      onlyTags: draft.onlyTags ? null : 'false',
     });
   }
 
@@ -405,6 +409,7 @@ export default function LadderPage() {
       rating: [String(ladderDefaultRating)],
       difficulty: '',
       tags: [],
+      onlyTags: true,
     });
     setShowTags(false);
     setQueryParams({
@@ -412,6 +417,7 @@ export default function LadderPage() {
       rating: [String(ladderDefaultRating)],
       difficulty: null,
       tags: null,
+      onlyTags: null,
     });
   }
 
@@ -557,6 +563,32 @@ export default function LadderPage() {
                 <div className={sidebarStyles.section}>
                   <div className={sidebarStyles.title}>
                     {t('problem:filters.tags')}
+                  </div>
+                  <div className={sidebarStyles.switcher}>
+                    <button
+                      type="button"
+                      className={`${sidebarStyles.swBtn} ${
+                        !draft.onlyTags ? sidebarStyles.active : ''
+                      }`}
+                      title={t('ladder:tagModeAnyHint')}
+                      onClick={() =>
+                        setDraft((current) => ({ ...current, onlyTags: false }))
+                      }
+                    >
+                      {t('problem:filters:any')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`${sidebarStyles.swBtn} ${
+                        draft.onlyTags ? sidebarStyles.active : ''
+                      }`}
+                      title={t('ladder:tagModeOnlyHint')}
+                      onClick={() =>
+                        setDraft((current) => ({ ...current, onlyTags: true }))
+                      }
+                    >
+                      {t('problem:filters:only')}
+                    </button>
                   </div>
                   <button
                     type="button"

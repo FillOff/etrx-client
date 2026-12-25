@@ -161,6 +161,19 @@ export function submissionUrl(
   return `https://codeforces.com/contest/${problem.contestId}/submission/${id}`;
 }
 
+export function solutionViewerHref(
+  problem: { contestId: number; gym?: boolean; source?: string },
+  submissionId: number | string,
+) {
+  const query = new URLSearchParams({
+    contestId: String(problem.contestId),
+    submissionId: String(submissionId),
+  });
+  if (problem.gym) query.set('gym', 'true');
+  if (problem.source) query.set('source', problem.source);
+  return `/solution?${query.toString()}`;
+}
+
 export function participantProtocolHref(handle: string, reportQuery: string) {
   return `/protocol/${encodeURIComponent(handle)}${
     reportQuery ? `?${reportQuery}` : ''

@@ -85,6 +85,15 @@
   background: var(--background);
 }
 
+.emailInput {
+  min-width: min(100%, 36ch);
+}
+
+.emailText {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

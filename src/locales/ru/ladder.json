@@ -36,7 +36,14 @@
   "reportLoadFailed": "Не удалось загрузить отчёт.",
   "reportRetry": "Повторить",
   "reportTasks": "Задач",
-  "openSubmission": "Открыть решение на Codeforces",
+  "openSubmission": "Открыть решение картинкой",
+  "tagModeAnyHint": "Задачи, в которых есть все выбранные теги, а также любые другие теги",
+  "tagModeOnlyHint": "Задачи только с выбранными тегами, без дополнительных тегов",
+  "solutionTitle": "Просмотр решения",
+  "solutionLoading": "Загрузка решения…",
+  "solutionLoadFailed": "Не удалось получить исходный код решения. Codeforces может быть временно недоступен — попробуйте обновить страницу.",
+  "solutionRetry": "Повторить",
+  "solutionImageHint": "Решение отображается картинкой. Копирование текста отключено.",
   "prevLevel": "Назад",
   "nextLevel": "Вперёд",
   "levelNavigation": "Навигация по уровням",
@@ -53,5 +60,5 @@
   "reportSolvedHint": "Количество решённых задач",
   "reportAttemptsHint": "Всего попыток по этим задачам, включая неудачные",
   "openProtocol": "Открыть протокол участника по этим задачам",
-  "openFailedSubmission": "Открыть последнюю неудачную попытку на Codeforces"
+  "openFailedSubmission": "Открыть последнюю неудачную попытку картинкой"
 }
