@@ -49,6 +49,7 @@
   "solutionLoading": "Loading solution…",
   "solutionLoadFailed": "Could not load the solution source code. Codeforces may be temporarily unavailable — try refreshing the page.",
   "solutionRetry": "Retry",
+  "solutionOpenOnCodeforces": "Open on Codeforces",
   "solutionImageHint": "The solution is rendered as an image. Text selection is disabled.",
   "prevLevel": "Back",
   "nextLevel": "Next",

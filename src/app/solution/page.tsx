@@ -1,9 +1,11 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import GizmoSpinner from '../components/gizmo-spinner';
+import { submissionUrl } from '../services/ladder';
 import styles from './solution.module.css';
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL;
@@ -106,6 +108,12 @@ function SolutionViewer() {
   const participantLabel = participantName || participantHandle;
   const valid =
     /^\d+$/.test(contestId) && /^\d+$/.test(submissionId) && contestId !== '';
+  const codeforcesHref = valid
+    ? submissionUrl(
+        { contestId: Number(contestId), gym, source },
+        submissionId,
+      )
+    : '';
 
   const retry = useCallback(() => setAttempt((v) => v + 1), []);
 
@@ -116,6 +124,7 @@ function SolutionViewer() {
     }
 
     const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
     let cancelled = false;
     setStatus('loading');
 
@@ -140,14 +149,16 @@ function SolutionViewer() {
         setStatus('ready');
       })
       .catch((err: unknown) => {
-        if (cancelled || controller.signal.aborted) return;
+        if (cancelled) return;
         console.error('Solution load failed', err);
         if (containerRef.current) containerRef.current.replaceChildren();
         setStatus('error');
-      });
+      })
+      .finally(() => window.clearTimeout(timeoutId));
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timeoutId);
       controller.abort();
       if (containerRef.current) containerRef.current.replaceChildren();
     };
@@ -191,13 +202,25 @@ function SolutionViewer() {
         {status === 'error' && (
           <div className={styles.errorBox} role="alert">
             <div>{t('ladder:solutionLoadFailed')}</div>
-            <button
-              type="button"
-              className={styles.retryBtn}
-              onClick={retry}
-            >
-              {t('ladder:solutionRetry')}
-            </button>
+            <div className={styles.errorActions}>
+              <button
+                type="button"
+                className={styles.retryBtn}
+                onClick={retry}
+              >
+                {t('ladder:solutionRetry')}
+              </button>
+              {codeforcesHref && (
+                <Link
+                  href={codeforcesHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.codeforcesLink}
+                >
+                  {t('ladder:solutionOpenOnCodeforces')}
+                </Link>
+              )}
+            </div>
           </div>
         )}
         <div

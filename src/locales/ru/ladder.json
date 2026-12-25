@@ -49,6 +49,7 @@
   "solutionLoading": "Загрузка решения…",
   "solutionLoadFailed": "Не удалось получить исходный код решения. Codeforces может быть временно недоступен — попробуйте обновить страницу.",
   "solutionRetry": "Повторить",
+  "solutionOpenOnCodeforces": "Открыть на Codeforces",
   "solutionImageHint": "Решение отображается картинкой. Копирование текста отключено.",
   "prevLevel": "Назад",
   "nextLevel": "Вперёд",
