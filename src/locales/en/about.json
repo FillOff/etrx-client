@@ -11,7 +11,6 @@
         {
           "type": "Added",
           "details": [
-            "Viewing participant solutions in a new tab as an image — with the participant's name and without the ability to copy the code",
             "Three tag filter modes in the task ladder and report: Any, Combo and Only",
             "Tag mode switcher directly in the Participant Solutions report"
           ]
